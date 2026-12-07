@@ -40,10 +40,13 @@ final class PickerController {
     /// - Parameter forcePicker: Always show the picker, ignoring URL rules, the
     ///   hold-a-key gate and "skip picker for a single target". For explicit
     ///   re-routes (a recent link clicked in the menu) — the user is asking to choose.
-    func present(for url: URL, source: SourceApp? = nil, forcePicker: Bool = false) {
+    /// - Parameter triggerHeld: Whether the trigger key was held when the link
+    ///   arrived, if the caller read it then; otherwise it's read now.
+    func present(for url: URL, source: SourceApp? = nil, forcePicker: Bool = false,
+                 triggerHeld heldAtArrival: Bool? = nil) {
         // Read the trigger key first: discovery below takes a moment, and the
         // key may already be released by the time it's done.
-        let triggerHeld = Preferences.triggerModifier.isHeld
+        let triggerHeld = heldAtArrival ?? Preferences.triggerModifier.isHeld
 
         dismiss(animated: false)
 

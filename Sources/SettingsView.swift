@@ -24,6 +24,10 @@ struct SettingsView: View {
 
     @AppStorage(Preferences.rememberLastKey) private var rememberLast = false
     @AppStorage(Preferences.cleanLinksKey) private var cleanLinks = true
+    @AppStorage(Preferences.unwrapRedirectsKey) private var unwrapRedirects = true
+    @AppStorage(Preferences.upgradeToHTTPSKey) private var upgradeToHTTPS = false
+    @AppStorage(Preferences.expandShortLinksKey) private var expandShortLinks = false
+    @State private var rewrites = RewriteStore.shared
     @AppStorage(Preferences.skipSingleKey) private var skipSingle = false
     @AppStorage(Preferences.requireModifierKey) private var requireModifier = false
     @AppStorage(Preferences.triggerModifierKey) private var triggerModifier: TriggerModifier = .option
@@ -53,6 +57,8 @@ struct SettingsView: View {
                     }
                     catalogGroup
                     rulesGroup
+                    linkCleanupGroup
+                    rewritesGroup
                     quickKeysGroup
                     privateWindowsGroup
                     behaviorGroup
@@ -339,6 +345,72 @@ struct SettingsView: View {
         .animation(BBMotion.easeOut(BBMotion.panel), value: rules.rules.count)
     }
 
+    // MARK: Link cleanup
+
+    /// What happens to a link before routing, in the order it happens.
+    private var linkCleanupGroup: some View {
+        SettingsGroup(title: "Link cleanup") {
+            SettingsRow(
+                label: "Unwrap redirect links",
+                description: "Open the real link inside Google, Outlook Safe Links, Facebook and similar redirects. Nothing is fetched.",
+                trailing: { BBSwitch(isOn: $unwrapRedirects, label: "Unwrap redirect links") })
+            BBDivider().padding(.leading, 12)
+            SettingsRow(
+                label: "Expand short links",
+                description: "Follow bit.ly, t.co, lnkd.in and other short links to where they go, so rules match the real site. Contacts the shortener first.",
+                trailing: { BBSwitch(isOn: $expandShortLinks, label: "Expand short links") })
+            BBDivider().padding(.leading, 12)
+            SettingsRow(
+                label: "Always use HTTPS",
+                description: "Open http:// links as https://. Local addresses and links with a port are left alone.",
+                trailing: { BBSwitch(isOn: $upgradeToHTTPS, label: "Always use HTTPS") })
+            BBDivider().padding(.leading, 12)
+            SettingsRow(
+                label: "Remove tracking from links",
+                description: "Strip utm_, fbclid, gclid and similar parameters before a link opens.",
+                trailing: { BBSwitch(isOn: $cleanLinks, label: "Remove tracking from links") })
+        }
+    }
+
+    // MARK: Rewrites
+
+    /// Swap one site for another before routing, e.g. x.com → xcancel.com.
+    private var rewritesGroup: some View {
+        SettingsGroup(title: "Rewrites", hint: rewrites.rules.isEmpty ? nil : "first match wins") {
+            if rewrites.rules.isEmpty {
+                SettingsRow(
+                    label: "No rewrites yet",
+                    description: "Open one site as another, keeping the rest of the link — e.g. x.com as xcancel.com.")
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(rewrites.rules.enumerated()), id: \.element.id) { index, rule in
+                        RewriteRow(
+                            rule: rule,
+                            isLast: index == rewrites.rules.count - 1,
+                            onFrom: { value in rewrites.update(rule.id) { $0.fromHost = value } },
+                            onTo: { value in rewrites.update(rule.id) { $0.toHost = value } },
+                            onToggle: { value in rewrites.update(rule.id) { $0.enabled = value } },
+                            onDelete: { rewrites.remove(id: rule.id) })
+                    }
+                }
+            }
+            BBDivider().padding(.leading, 12)
+            Button {
+                rewrites.add(RewriteRule(fromHost: "", toHost: ""))
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text("Add a rewrite")
+                }
+            }
+            .buttonStyle(BBButtonStyle(variant: .ghost, size: .sm))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+        }
+        .animation(BBMotion.easeOut(BBMotion.panel), value: rewrites.rules.count)
+    }
+
     // MARK: Picker quick keys
 
     private var quickKeysGroup: some View {
@@ -446,11 +518,6 @@ struct SettingsView: View {
                         : "The browser a link opens in when you don't hold \(triggerModifier.symbol).",
                     trailing: { defaultTargetPicker })
             }
-            BBDivider().padding(.leading, 12)
-            SettingsRow(
-                label: "Remove tracking from links",
-                description: "Strip utm_, fbclid, gclid and similar parameters before a link opens.",
-                trailing: { BBSwitch(isOn: $cleanLinks, label: "Remove tracking from links") })
             BBDivider().padding(.leading, 12)
             SettingsRow(
                 label: "Remember last used",
@@ -842,6 +909,61 @@ private struct SettingsRow<Leading: View, Trailing: View>: View {
 }
 
 // MARK: - Rule row (pattern + target + enable + delete)
+
+private struct RewriteRow: View {
+    let rule: RewriteRule
+    let isLast: Bool
+    let onFrom: (String) -> Void
+    let onTo: (String) -> Void
+    let onToggle: (Bool) -> Void
+    let onDelete: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                hostField("x.com", text: rule.fromHost, set: onFrom, help: "Site to replace. Subdomains and www. count.")
+                Image(systemName: "arrow.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(BB.iconSecondary)
+                hostField("xcancel.com", text: rule.toHost, set: onTo, help: "Site to open instead. The path and query are kept.")
+                BBSwitch(isOn: Binding(get: { rule.enabled }, set: onToggle),
+                         label: rule.fromHost.isEmpty ? "Rewrite enabled" : "Rewrite for \(rule.fromHost) enabled",
+                         size: .sm)
+                Button(action: onDelete) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(BB.iconSecondary)
+                        .frame(width: 18, height: 18)
+                }
+                .buttonStyle(.plain)
+                .cursor(.pointingHand)
+                .help("Remove rewrite")
+                .accessibilityLabel("Remove rewrite")
+            }
+            .padding(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 10))
+            .opacity(rule.enabled ? 1 : 0.55)
+
+            if !isLast {
+                BBDivider().padding(.leading, 12)
+            }
+        }
+    }
+
+    private func hostField(_ placeholder: String, text: String, set: @escaping (String) -> Void,
+                           help: String) -> some View {
+        TextField(placeholder, text: Binding(get: { text }, set: set))
+            .font(BBFont.url)
+            .textFieldStyle(.plain)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(BB.fillQuiet, in: RoundedRectangle(cornerRadius: BB.radiusSM, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: BB.radiusSM, style: .continuous)
+                    .strokeBorder(BB.borderHairline, lineWidth: BB.hairline))
+            .help(help)
+            .frame(maxWidth: .infinity)
+    }
+}
 
 private struct RuleRow: View {
     let rule: URLRule

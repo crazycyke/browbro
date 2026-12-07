@@ -64,6 +64,10 @@ enum Preferences {
     static let privateEnabledTargetsKey = "privateEnabledTargets"
     static let rulesKey = "urlRules"
     static let cleanLinksKey = "cleanLinks"
+    static let unwrapRedirectsKey = "unwrapRedirects"
+    static let upgradeToHTTPSKey = "upgradeToHTTPS"
+    static let expandShortLinksKey = "expandShortLinks"
+    static let rewriteRulesKey = "rewriteRules"
     static let targetQuickKeysKey = "targetQuickKeys"
     static let openInCurrentSpaceKey = "openInCurrentSpace"
     static let currentDisplayOnlyKey = "currentDisplayOnly"
@@ -73,6 +77,26 @@ enum Preferences {
     static var cleanLinks: Bool {
         get { UserDefaults.standard.object(forKey: cleanLinksKey) as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: cleanLinksKey) }
+    }
+
+    /// Open the link inside Google, Outlook Safe Links, Facebook… redirect
+    /// wrappers. Local only. On by default.
+    static var unwrapRedirects: Bool {
+        get { UserDefaults.standard.object(forKey: unwrapRedirectsKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: unwrapRedirectsKey) }
+    }
+
+    /// Turn `http://` links into `https://` (not local hosts or explicit ports).
+    static var upgradeToHTTPS: Bool {
+        get { UserDefaults.standard.bool(forKey: upgradeToHTTPSKey) }
+        set { UserDefaults.standard.set(newValue, forKey: upgradeToHTTPSKey) }
+    }
+
+    /// Follow known short links to their destination before routing. Contacts
+    /// the shortener, so off by default.
+    static var expandShortLinks: Bool {
+        get { UserDefaults.standard.bool(forKey: expandShortLinksKey) }
+        set { UserDefaults.standard.set(newValue, forKey: expandShortLinksKey) }
     }
 
     /// Pre-highlight whatever you picked last time.
