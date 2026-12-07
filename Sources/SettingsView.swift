@@ -1003,14 +1003,26 @@ private struct RuleRow: View {
                     .frame(maxWidth: .infinity)
                     .focused($focusedID, equals: rule.id)
 
-                Picker("", selection: Binding(get: { rule.targetID }, set: onTarget)) {
+                Picker("", selection: Binding(get: { rule.targetID }, set: { choice in
+                    if choice == Self.chooseAppTag {
+                        if let app = Self.chooseApp(message: "Choose the app that opens these links.") {
+                            onTarget("app:\(app.bundleID)")
+                        }
+                    } else {
+                        onTarget(choice)
+                    }
+                })) {
                     ForEach(catalog.all) { target in
                         Text(target.name).tag(target.id)
                     }
                     if catalog.all.first(where: { $0.id == rule.targetID }) == nil,
                        !rule.targetID.isEmpty {
-                        Text("Missing target").tag(rule.targetID)
+                        // An app chosen with "Other app…", or a browser that's gone.
+                        Text(LaunchTarget.installedApp(forTargetID: rule.targetID)?.name ?? "Missing target")
+                            .tag(rule.targetID)
                     }
+                    Divider()
+                    Text("Other app…").tag(Self.chooseAppTag)
                 }
                 .labelsHidden()
                 .pickerStyle(.menu)
@@ -1093,10 +1105,14 @@ private struct RuleRow: View {
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
+    /// The target menu's "Other app…" item; never saved.
+    private static let chooseAppTag = "__choose-app__"
+
     /// Pick any installed app, running or not.
-    private static func chooseApp() -> (bundleID: String, name: String)? {
+    private static func chooseApp(message: String = "Choose the app whose links this rule handles.")
+        -> (bundleID: String, name: String)? {
         let panel = NSOpenPanel()
-        panel.message = "Choose the app whose links this rule handles."
+        panel.message = message
         panel.prompt = "Choose"
         panel.allowedContentTypes = [.application]
         panel.canChooseDirectories = false
@@ -1104,9 +1120,7 @@ private struct RuleRow: View {
         panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
         guard panel.runModal() == .OK, let url = panel.url,
               let bundle = Bundle(url: url), let id = bundle.bundleIdentifier else { return nil }
-        let name = FileManager.default.displayName(atPath: url.path)
-            .replacingOccurrences(of: ".app", with: "")
-        return (id, name)
+        return (id, LaunchTarget.appDisplayName(url))
     }
 }
 
