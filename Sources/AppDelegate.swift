@@ -83,38 +83,59 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let string = event.paramDescriptor(forKeyword: kGetURLDirectObject)?.stringValue,
             let url = URL(string: string)
         else { return }
-        handle(url)
+        // The sender's process id rides along on the event: the app the link
+        // was clicked in. Zero, or a process that has already quit (`open`
+        // in a terminal), leaves it unknown.
+        let pid = event.attributeDescriptor(forKeyword: keySenderPIDAttr)?.int32Value ?? 0
+        handle(url, senderPID: pid)
     }
 
     // Belt-and-suspenders: the modern URL-delivery path.
     func application(_ application: NSApplication, open urls: [URL]) {
-        for url in urls { handle(url) }
+        for url in urls { handle(url, senderPID: 0) }
     }
 
     /// The single entry point for every URL macOS hands us (GetURL event and
     /// `application(_:open:)`). Anything that isn't http, https or file is
     /// dropped here, before it can reach history, the picker or a browser's argv
     /// (see `LinkPolicy`).
-    private func handle(_ url: URL) {
-        guard LinkPolicy.isRoutable(url) else {
-            linkLog.notice("dropped URL with unsupported scheme \(url.scheme ?? "none", privacy: .public): \(url.absoluteString, privacy: .private(mask: .hash))")
+    private func handle(_ received: URL, senderPID: pid_t) {
+        guard LinkPolicy.isRoutable(received) else {
+            linkLog.notice("dropped URL with unsupported scheme \(received.scheme ?? "none", privacy: .public): \(received.absoluteString, privacy: .private(mask: .hash))")
             return
+        }
+        // Clean before anything sees the link, so history, rules, the picker
+        // and the browser all get the same URL.
+        var url = received
+        if Preferences.cleanLinks {
+            let cleaned = LinkCleaner.clean(received)
+            if !cleaned.removed.isEmpty {
+                linkLog.info("removed tracking parameters: \(cleaned.removed.joined(separator: ", "), privacy: .public)")
+                url = cleaned.url
+            }
         }
         // The activation raise has already happened by the time the URL event
         // arrives; put a background Settings window back where it was.
         SettingsWindowController.shared.restoreOrderAfterActivationRaise()
         LinkStore.shared.receive(url)
-        // Best-effort source attribution: we're a background accessory, so the
-        // frontmost app when the link arrives is almost always its sender.
-        PickerController.shared.present(for: url, source: currentSourceApp())
+        PickerController.shared.present(for: url, source: sourceApp(senderPID: senderPID))
     }
 
-    private func currentSourceApp() -> SourceApp? {
+    /// The app the link came from: the event's sender when it is a real app,
+    /// else the frontmost app (we're a background accessory, so that is
+    /// almost always the sender too).
+    private func sourceApp(senderPID: pid_t) -> SourceApp? {
+        let sender = senderPID > 0 ? NSRunningApplication(processIdentifier: senderPID) : nil
+        let candidates = [sender, NSWorkspace.shared.frontmostApplication]
         guard
-            let app = NSWorkspace.shared.frontmostApplication,
-            app.bundleIdentifier != Bundle.main.bundleIdentifier,
+            let app = candidates.compactMap({ $0 }).first(where: {
+                $0.bundleIdentifier != nil
+                    && $0.bundleIdentifier != Bundle.main.bundleIdentifier
+                    && $0.activationPolicy == .regular
+            }),
             let name = app.localizedName
         else { return nil }
-        return SourceApp(name: name, icon: app.icon)
+        linkLog.info("source \(app.bundleIdentifier ?? "-", privacy: .public) (\(app == sender ? "event sender" : "frontmost", privacy: .public))")
+        return SourceApp(name: name, icon: app.icon, bundleID: app.bundleIdentifier)
     }
 }

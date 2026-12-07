@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Rules by source app.** Each rule has a "From" menu: any app, a running app, or one
+  chosen from Applications. With a site and an app, both must match; with only an app,
+  every link from that app goes to the chosen browser (e.g. Slack → Chrome Work). The
+  source is the app that sent the link, or the frontmost app when macOS doesn't say.
+- **Remove tracking from links** (Settings → Behavior, on by default). `utm_*`,
+  `fbclid`, `gclid`, `msclkid` and similar parameters are stripped before a link is
+  recorded, matched against rules, shown or opened.
+
 ### Changed
 
 - **Settings → About this version** replaces "Support the project". It says this build

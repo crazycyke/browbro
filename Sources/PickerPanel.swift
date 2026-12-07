@@ -80,9 +80,9 @@ final class PickerController {
 
         // A matching Rule always wins: skip the picker and open the chosen target.
         // If the saved target vanished, fall through so the user can still pick.
-        if !forcePicker, let rule = RuleStore.shared.match(url) {
+        if !forcePicker, let rule = RuleStore.shared.match(url, sourceBundleID: source?.bundleID) {
             if let target = catalog.all.first(where: { $0.id == rule.targetID }) {
-                pickerLog.info("rule match \(rule.pattern, privacy: .public) → \(target.name, privacy: .public)")
+                pickerLog.info("rule match \(rule.pattern, privacy: .public) from \(rule.sourceBundleID ?? "any app", privacy: .public) → \(target.name, privacy: .public)")
                 launch(target, url: url)
                 return
             }

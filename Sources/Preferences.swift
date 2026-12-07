@@ -63,9 +63,17 @@ enum Preferences {
     static let privateWindowsEnabledKey = "privateWindowsEnabled"
     static let privateEnabledTargetsKey = "privateEnabledTargets"
     static let rulesKey = "urlRules"
+    static let cleanLinksKey = "cleanLinks"
     static let targetQuickKeysKey = "targetQuickKeys"
     static let openInCurrentSpaceKey = "openInCurrentSpace"
     static let currentDisplayOnlyKey = "currentDisplayOnly"
+
+    /// Remove tracking parameters (`utm_*`, `fbclid`, …) from incoming links.
+    /// On by default.
+    static var cleanLinks: Bool {
+        get { UserDefaults.standard.object(forKey: cleanLinksKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: cleanLinksKey) }
+    }
 
     /// Pre-highlight whatever you picked last time.
     static var rememberLast: Bool {
