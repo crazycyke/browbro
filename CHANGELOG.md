@@ -13,7 +13,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   chosen from Applications. With a site and an app, both must match; with only an app,
   every link from that app goes to the chosen browser (e.g. Slack → Chrome Work). The
   source is the app that sent the link, or the frontmost app when macOS doesn't say.
-- **Remove tracking from links** (Settings → Behavior, on by default). `utm_*`,
+- **Link cleanup** (Settings → Link cleanup). Before a link is routed, BrowBro can:
+  unwrap redirect links from Google, Outlook Safe Links, Facebook, YouTube, Slack and
+  Proofpoint (on by default, nothing fetched); expand short links such as bit.ly, t.co,
+  lnkd.in and youtu.be so rules match the real site (off by default, since it contacts
+  the shortener; at most 3 redirects within 1.5 s); and open `http://` links as
+  `https://` (off by default; local addresses and ports are left alone). The shortener
+  list is based on Finicky's (MIT).
+- **Rewrites.** Open one site as another, keeping the rest of the link, e.g. `x.com` →
+  `xcancel.com` or `reddit.com` → `old.reddit.com`. Subdomains and `www.` count.
+- **Remove tracking from links** (Settings → Link cleanup, on by default). `utm_*`,
   `fbclid`, `gclid`, `msclkid` and similar parameters are stripped before a link is
   recorded, matched against rules, shown or opened.
 

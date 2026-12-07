@@ -104,21 +104,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             linkLog.notice("dropped URL with unsupported scheme \(received.scheme ?? "none", privacy: .public): \(received.absoluteString, privacy: .private(mask: .hash))")
             return
         }
-        // Clean before anything sees the link, so history, rules, the picker
-        // and the browser all get the same URL.
-        var url = received
-        if Preferences.cleanLinks {
-            let cleaned = LinkCleaner.clean(received)
-            if !cleaned.removed.isEmpty {
-                linkLog.info("removed tracking parameters: \(cleaned.removed.joined(separator: ", "), privacy: .public)")
-                url = cleaned.url
-            }
-        }
         // The activation raise has already happened by the time the URL event
         // arrives; put a background Settings window back where it was.
         SettingsWindowController.shared.restoreOrderAfterActivationRaise()
+        // Read these now: expanding a short link takes a moment, and by then
+        // the trigger key may be released and another app in front.
+        let triggerHeld = Preferences.triggerModifier.isHeld
+        let source = sourceApp(senderPID: senderPID)
+
+        // Unwrap, rewrite and clean before anything sees the link, so history,
+        // rules, the picker and the browser all get the same URL.
+        let options = LinkPipeline.Options.current
+        let first = LinkPipeline.transform(received, options: options)
+        log(first)
+        guard Preferences.expandShortLinks, ShortLinkResolver.isShortLink(first.url) else {
+            route(first.url, source: source, triggerHeld: triggerHeld)
+            return
+        }
+        Task { @MainActor in
+            let expanded = await ShortLinkResolver.resolve(first.url)
+            if expanded == first.url {
+                linkLog.info("short link not expanded; using it as is")
+                self.route(first.url, source: source, triggerHeld: triggerHeld)
+                return
+            }
+            linkLog.info("expanded short link \(first.url.host ?? "", privacy: .public) → \(expanded.host ?? "", privacy: .public)")
+            // The destination may itself be wrapped or carry tracking.
+            let second = LinkPipeline.transform(expanded, options: options)
+            self.log(second)
+            self.route(second.url, source: source, triggerHeld: triggerHeld)
+        }
+    }
+
+    private func log(_ result: LinkPipeline.Result) {
+        for step in result.steps {
+            linkLog.info("link: \(step, privacy: .public)")
+        }
+    }
+
+    private func route(_ url: URL, source: SourceApp?, triggerHeld: Bool) {
+        guard LinkPolicy.isRoutable(url) else { return }
         LinkStore.shared.receive(url)
-        PickerController.shared.present(for: url, source: sourceApp(senderPID: senderPID))
+        PickerController.shared.present(for: url, source: source, triggerHeld: triggerHeld)
     }
 
     /// The app the link came from: the event's sender when it is a real app,
