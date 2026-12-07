@@ -28,6 +28,8 @@ struct SettingsView: View {
     @AppStorage(Preferences.upgradeToHTTPSKey) private var upgradeToHTTPS = false
     @AppStorage(Preferences.expandShortLinksKey) private var expandShortLinks = false
     @State private var rewrites = RewriteStore.shared
+    @State private var tracking = TrackingStore.shared
+    @State private var showBuiltInTracking = false
     @AppStorage(Preferences.skipSingleKey) private var skipSingle = false
     @AppStorage(Preferences.requireModifierKey) private var requireModifier = false
     @AppStorage(Preferences.triggerModifierKey) private var triggerModifier: TriggerModifier = .option
@@ -118,6 +120,7 @@ struct SettingsView: View {
             }
         case .links:
             linkCleanupGroup
+            trackingGroup
             rewritesGroup
         case .sync:
             #if !APPSTORE
@@ -443,9 +446,106 @@ struct SettingsView: View {
             BBDivider().padding(.leading, 12)
             SettingsRow(
                 label: "Remove tracking from links",
-                description: "Strip utm_, fbclid, gclid and similar parameters before a link opens.",
+                description: "Strip utm_, fbclid, gclid and similar parameters before a link opens. Edit the list below.",
                 trailing: { BBSwitch(isOn: $cleanLinks, label: "Remove tracking from links") })
         }
+    }
+
+    // MARK: Tracking parameters
+
+    /// What "Remove tracking from links" removes: the user's own entries, then
+    /// the built-in list with a switch for each.
+    private var trackingGroup: some View {
+        SettingsGroup(title: "Tracking parameters",
+                      hint: cleanLinks ? "name, or prefix*" : "Remove tracking is off") {
+            if tracking.custom.isEmpty {
+                SettingsRow(
+                    label: "Your parameters",
+                    description: "Add a parameter to remove: an exact name like trk, or a prefix like hs_*. List sites to remove it only there.")
+            } else {
+                ForEach(Array(tracking.custom.enumerated()), id: \.element.id) { index, entry in
+                    if index > 0 { BBDivider().padding(.leading, 12) }
+                    TrackingRow(
+                        entry: entry,
+                        onName: { value in tracking.update(entry.id) { $0.name = value } },
+                        onSites: { value in tracking.update(entry.id) { $0.sites = value } },
+                        onToggle: { value in tracking.update(entry.id) { $0.enabled = value } },
+                        onDelete: { tracking.remove(id: entry.id) })
+                }
+            }
+            BBDivider().padding(.leading, 12)
+            Button {
+                tracking.add()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text("Add a parameter")
+                }
+            }
+            .buttonStyle(BBButtonStyle(variant: .ghost, size: .sm))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+
+            BBDivider()
+            Button {
+                withAnimation(BBMotion.easeOut(BBMotion.panel)) { showBuiltInTracking.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .rotationEffect(.degrees(showBuiltInTracking ? 90 : 0))
+                    Text("Built-in list")
+                        .font(.system(size: 13, weight: .medium))
+                    Text(builtInTrackingSummary)
+                        .font(BBFont.rowSub)
+                        .foregroundStyle(BB.textSecondary)
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(BB.textPrimary)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+
+            if showBuiltInTracking {
+                ForEach(LinkCleaner.builtIn) { entry in
+                    BBDivider().padding(.leading, 12)
+                    HStack(spacing: 10) {
+                        Text(entry.name)
+                            .font(BBFont.url)
+                            .foregroundStyle(BB.textPrimary)
+                        Text(entry.sites.isEmpty ? "every site" : entry.sites)
+                            .font(BBFont.rowSub)
+                            .foregroundStyle(BB.textSecondary)
+                            .lineLimit(1)
+                        Spacer()
+                        BBSwitch(isOn: Binding(
+                                    get: { !tracking.disabledBuiltIns.contains(entry.name) },
+                                    set: { tracking.setBuiltIn(entry.name, enabled: $0) }),
+                                 label: "Remove \(entry.name)", size: .sm)
+                    }
+                    .padding(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 10))
+                    .opacity(tracking.disabledBuiltIns.contains(entry.name) ? 0.55 : 1)
+                }
+                if !tracking.disabledBuiltIns.isEmpty {
+                    BBDivider().padding(.leading, 12)
+                    Button("Turn all built-ins back on") { tracking.restoreBuiltIns() }
+                        .buttonStyle(BBButtonStyle(variant: .ghost, size: .sm))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 6)
+                }
+            }
+        }
+        .opacity(cleanLinks ? 1 : 0.6)
+        .animation(BBMotion.easeOut(BBMotion.panel), value: tracking.custom.count)
+    }
+
+    private var builtInTrackingSummary: String {
+        let total = LinkCleaner.builtIn.count
+        let off = tracking.disabledBuiltIns.intersection(LinkCleaner.builtIn.map(\.name)).count
+        return off == 0 ? "\(total) parameters" : "\(total - off) of \(total) on"
     }
 
     // MARK: Rewrites
@@ -1241,6 +1341,55 @@ private struct SettingsRow<Leading: View, Trailing: View>: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
+    }
+}
+
+// MARK: - Tracking parameter row (name + sites + enable + delete)
+
+private struct TrackingRow: View {
+    let entry: TrackingParameter
+    let onName: (String) -> Void
+    let onSites: (String) -> Void
+    let onToggle: (Bool) -> Void
+    let onDelete: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            field("trk or hs_*", text: entry.name, set: onName,
+                  help: "Parameter to remove. End with * to remove every parameter starting with it.")
+                .frame(width: 150)
+            field("every site", text: entry.sites, set: onSites,
+                  help: "Only on these sites, separated by commas. Subdomains count. Empty: every site.")
+            BBSwitch(isOn: Binding(get: { entry.enabled }, set: onToggle),
+                     label: entry.name.isEmpty ? "Parameter enabled" : "Remove \(entry.name)", size: .sm)
+            Button(action: onDelete) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(BB.iconSecondary)
+                    .frame(width: 18, height: 18)
+            }
+            .buttonStyle(.plain)
+            .cursor(.pointingHand)
+            .help("Remove this parameter from the list")
+            .accessibilityLabel("Remove this parameter from the list")
+        }
+        .padding(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 10))
+        .opacity(entry.enabled ? 1 : 0.55)
+    }
+
+    private func field(_ placeholder: String, text: String, set: @escaping (String) -> Void,
+                       help: String) -> some View {
+        TextField(placeholder, text: Binding(get: { text }, set: set))
+            .font(BBFont.url)
+            .textFieldStyle(.plain)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(BB.fillQuiet, in: RoundedRectangle(cornerRadius: BB.radiusSM, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: BB.radiusSM, style: .continuous)
+                    .strokeBorder(BB.borderHairline, lineWidth: BB.hairline))
+            .help(help)
+            .frame(maxWidth: .infinity)
     }
 }
 

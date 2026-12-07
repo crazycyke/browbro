@@ -47,6 +47,64 @@ extension LinkPipeline.Options {
             unwrapRedirects: Preferences.unwrapRedirects,
             rewrites: RewriteStore.shared.rules,
             upgradeToHTTPS: Preferences.upgradeToHTTPS,
-            cleanTracking: Preferences.cleanLinks)
+            cleanTracking: Preferences.cleanLinks,
+            tracking: TrackingStore.shared.config)
+    }
+}
+
+/// The user's changes to tracking-parameter removal: their own entries and
+/// the built-ins they switched off. Persisted in UserDefaults.
+@MainActor
+@Observable
+final class TrackingStore {
+    static let shared = TrackingStore()
+    static let customKey = "customTrackingParameters"
+    static let disabledKey = "disabledTrackingParameters"
+
+    private init() { reload() }
+
+    private(set) var custom: [TrackingParameter] = []
+    private(set) var disabledBuiltIns: Set<String> = []
+
+    var config: TrackingConfig { TrackingConfig(disabledBuiltIns: disabledBuiltIns, custom: custom) }
+
+    func add() {
+        custom.append(TrackingParameter(name: ""))
+        persist()
+    }
+
+    func update(_ id: UUID, _ change: (inout TrackingParameter) -> Void) {
+        guard let i = custom.firstIndex(where: { $0.id == id }) else { return }
+        change(&custom[i])
+        persist()
+    }
+
+    func remove(id: UUID) {
+        custom.removeAll { $0.id == id }
+        persist()
+    }
+
+    func setBuiltIn(_ name: String, enabled: Bool) {
+        if enabled { disabledBuiltIns.remove(name) } else { disabledBuiltIns.insert(name) }
+        persist()
+    }
+
+    func restoreBuiltIns() {
+        disabledBuiltIns = []
+        persist()
+    }
+
+    /// Re-read from UserDefaults (after an import or a sync).
+    func reload() {
+        let d = UserDefaults.standard
+        custom = d.data(forKey: Self.customKey)
+            .flatMap { try? JSONDecoder().decode([TrackingParameter].self, from: $0) } ?? []
+        disabledBuiltIns = Set(d.stringArray(forKey: Self.disabledKey) ?? [])
+    }
+
+    private func persist() {
+        let d = UserDefaults.standard
+        if let data = try? JSONEncoder().encode(custom) { d.set(data, forKey: Self.customKey) }
+        d.set(disabledBuiltIns.sorted(), forKey: Self.disabledKey)
     }
 }

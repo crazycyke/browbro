@@ -58,6 +58,7 @@ enum LinkPipeline {
         var rewrites: [RewriteRule] = []
         var upgradeToHTTPS = false
         var cleanTracking = true
+        var tracking: TrackingConfig = .standard
     }
 
     struct Result {
@@ -86,9 +87,13 @@ enum LinkPipeline {
             result.url = upgraded
         }
         if options.cleanTracking {
-            let cleaned = LinkCleaner.clean(result.url)
+            let cleaned = LinkCleaner.clean(result.url, config: options.tracking)
             if !cleaned.removed.isEmpty {
-                result.steps.append("Removed \(cleaned.removed.joined(separator: ", "))")
+                // "utm_source (utm_*), fbclid": the entry, when it isn't the name itself.
+                let named = zip(cleaned.removed, cleaned.by).map { name, entry in
+                    name.lowercased() == entry.lowercased() ? name : "\(name) (\(entry))"
+                }
+                result.steps.append("Removed \(named.joined(separator: ", "))")
                 result.url = cleaned.url
             }
         }
