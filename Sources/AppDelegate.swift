@@ -60,6 +60,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !Preferences.hasCompletedOnboarding {
             OnboardingController.shared.show()
         }
+        #if !APPSTORE
+        // Keep settings in step with a cloud-synced folder, if one is chosen.
+        SettingsSync.shared.start()
+        #endif
         // Dev affordance: open a surface at launch for quick visual checks,
         // e.g. `BROWBRO_SHOW=settings ./BrowBro`.
         switch ProcessInfo.processInfo.environment["BROWBRO_SHOW"] {

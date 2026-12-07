@@ -8,7 +8,7 @@ import Observation
 @Observable
 final class RuleStore {
     static let shared = RuleStore()
-    private init() { load() }
+    private init() { reload() }
 
     /// Enabled rules are tried in this order; the first match wins.
     /// New rules insert at the front so the one you just added takes priority.
@@ -73,10 +73,11 @@ final class RuleStore {
         persist()
     }
 
-    private func load() {
+    /// Re-read the rules from UserDefaults (after an import or sync).
+    func reload() {
         guard let data = UserDefaults.standard.data(forKey: Preferences.rulesKey),
               let decoded = try? JSONDecoder().decode([URLRule].self, from: data)
-        else { return }
+        else { rules = []; return }
         rules = decoded
     }
 

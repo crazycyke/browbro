@@ -40,6 +40,9 @@ struct SettingsView: View {
     @State private var automationRequest = 0
     @State private var launchAtLogin = false
     @State private var quickKeysRevision = 0
+    #if !APPSTORE
+    @State private var sync = SettingsSync.shared
+    #endif
 
     @State private var draggingID: String?
     @State private var draggingRuleID: UUID?
@@ -67,6 +70,9 @@ struct SettingsView: View {
                     behaviorGroup
                     #if SPARKLE
                     updatesGroup
+                    #endif
+                    #if !APPSTORE
+                    transferGroup
                     #endif
                     aboutGroup
                     versionFooter
@@ -102,6 +108,9 @@ struct SettingsView: View {
     }
 
     private func refresh() {
+        #if !APPSTORE
+        sync.pull()
+        #endif
         DefaultBrowser.capturePriorDefault()
         catalog.refresh()
         catalogDidRefresh()
@@ -692,6 +701,74 @@ struct SettingsView: View {
         return "BrowBro \(short) (\(build))"
         #endif
     }
+
+    // MARK: Move & sync settings
+
+    #if !APPSTORE
+    /// Export / import a settings file, or keep one in a cloud-synced folder.
+    private var transferGroup: some View {
+        SettingsGroup(title: "Move & sync settings", hint: "rules, cleanup, picker, behavior") {
+            SettingsRow(
+                label: "Copy to another Mac",
+                description: "Save your settings to a file, then import it on the other Mac. Default browser and browser-folder access stay per Mac.",
+                trailing: {
+                    HStack(spacing: 6) {
+                        Button("Export…") { SettingsTransfer.export() }
+                        Button("Import…") {
+                            SettingsTransfer.importFromFile()
+                            afterSettingsReplaced()
+                        }
+                    }
+                    .controlSize(.small)
+                })
+            BBDivider().padding(.leading, 12)
+            SettingsRow(
+                label: "Sync through a folder",
+                description: syncDescription,
+                trailing: {
+                    HStack(spacing: 6) {
+                        Button(sync.folder == nil ? "Choose Folder…" : "Change…") {
+                            sync.chooseFolder()
+                            afterSettingsReplaced()
+                        }
+                        if sync.folder != nil {
+                            Button("Stop") { sync.stopSyncing() }
+                        }
+                    }
+                    .controlSize(.small)
+                })
+        }
+    }
+
+    private var syncDescription: String {
+        if let error = sync.lastError { return error }
+        guard let folder = sync.folder else {
+            return "Pick a folder in iCloud Drive, OneDrive, Google Drive or Dropbox on each Mac. BrowBro keeps one settings file there; the most recent change wins."
+        }
+        var text = "Syncing with “\(Self.friendlyPath(folder))”."
+        if let at = sync.lastSyncedAt {
+            text += " Last synced \(at.formatted(date: .abbreviated, time: .shortened))."
+        }
+        return text
+    }
+
+    /// `~/Library/CloudStorage/OneDrive-Personal/BrowBro` → `OneDrive-Personal › BrowBro`.
+    private static func friendlyPath(_ url: URL) -> String {
+        let path = url.path
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        for prefix in [home + "/Library/CloudStorage/", home + "/Library/Mobile Documents/com~apple~CloudDocs/"] where path.hasPrefix(prefix) {
+            let rest = path.dropFirst(prefix.count).split(separator: "/").joined(separator: " › ")
+            return prefix.contains("CloudDocs") ? "iCloud Drive › " + rest : rest
+        }
+        return path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
+    }
+
+    /// Settings may have changed underneath the view: re-read what isn't @AppStorage.
+    private func afterSettingsReplaced() {
+        refresh()
+        quickKeysRevision += 1
+    }
+    #endif
 
     // MARK: About this version
 
