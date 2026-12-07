@@ -265,6 +265,26 @@ final class PickerController {
         pickerLog.info("rule added from the picker: links from \(bundleID, privacy: .public) → \(target.name, privacy: .public)")
     }
 
+    /// A `browbro://open?…&in=<target>` request: open `url` in the named target
+    /// without the picker. Shows the picker instead if no target has that name.
+    func open(_ url: URL, inTargetNamed name: String, background: Bool, privateWindow: Bool) {
+        guard LinkPolicy.isRoutable(url) else { return }
+        let catalog = TargetCatalog.shared
+        catalog.refresh()
+        guard var target = LaunchTarget.find(name, in: catalog.all) else {
+            pickerLog.notice("browbro link names no known target; showing the picker")
+            present(for: url, forcePicker: true)
+            return
+        }
+        if privateWindow {
+            if let variant = target.privateVariant() { target = variant }
+            else { pickerLog.info("\(target.name, privacy: .public) has no private window; opening normally") }
+        }
+        pickerLog.info("browbro link → \(target.name, privacy: .public)")
+        dismiss(animated: false)
+        launch(target, url: url, inBackground: background)
+    }
+
     private func launch(_ target: LaunchTarget, url: URL, inBackground: Bool = false) {
         BrowserLauncher.launch(target, url: url, activate: !inBackground)
         Preferences.lastUsedTargetID = target.id

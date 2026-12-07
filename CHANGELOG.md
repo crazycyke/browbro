@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-07
+
+### Added
+
+- **`browbro://` links** for Shortcuts, scripts and other apps: `browbro://open?url=…` routes a
+  link like a click, `&in=Work` opens it straight in that browser or profile (with
+  `&background=1` or `&private=1` if wanted), and `browbro://pick?url=…` always shows the
+  picker. Only http and https links are accepted, and link cleanup applies. See the README.
+- **Open in BrowBro browser extension** for Chrome, Edge, Brave, Vivaldi and Arc
+  (`extensions/chromium`): a toolbar button and right-click items that send the page or a
+  link to BrowBro's picker. For Safari and Firefox, the README has a bookmarklet.
+
 ## [0.3.2] - 2026-12-07
 
 ### Changed
@@ -332,7 +344,8 @@ yet notarized, so the first launch needs a manual "Open Anyway" (see the release
 - Marketing website (static, in `site/`) published to GitHub Pages at browbro.tiagomoraes.cloud.
 - Project scaffolding: Gitflow branching model, contribution guidelines, issue/PR templates.
 
-[Unreleased]: https://github.com/crazycyke/browbro/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/crazycyke/browbro/compare/v0.3.3...HEAD
+[0.3.3]: https://github.com/crazycyke/browbro/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/crazycyke/browbro/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/crazycyke/browbro/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/crazycyke/browbro/releases/tag/v0.3.0

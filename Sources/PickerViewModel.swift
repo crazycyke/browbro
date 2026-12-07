@@ -62,12 +62,7 @@ final class PickerViewModel {
     /// it isn't private already. Not added to the picker; opened directly.
     func privateVariant(at index: Int) -> LaunchTarget? {
         guard targets.indices.contains(index) else { return nil }
-        let t = targets[index]
-        guard !t.isPrivate, let capability = PrivateWindow.capability(for: t.bundleID) else { return nil }
-        return LaunchTarget(id: "private:\(t.id)", name: "\(t.name) \(capability.dialect)",
-                            subtitle: t.subtitle, appURL: t.appURL, bundleID: t.bundleID,
-                            kind: t.kind, colorARGB: t.colorARGB,
-                            privateFlag: capability.flag, pictureURL: t.pictureURL)
+        return targets[index].privateVariant()
     }
 
     func openPrivate(at index: Int) {

@@ -59,3 +59,26 @@ extension LaunchTarget {
         return name.hasSuffix(".app") ? String(name.dropLast(4)) : name
     }
 }
+
+extension LaunchTarget {
+    /// The private-window version of this target, when its browser has one
+    /// and it isn't private already.
+    func privateVariant() -> LaunchTarget? {
+        guard !isPrivate, let capability = PrivateWindow.capability(for: bundleID) else { return nil }
+        return LaunchTarget(id: "private:\(id)", name: "\(name) \(capability.dialect)",
+                            subtitle: subtitle, appURL: appURL, bundleID: bundleID,
+                            kind: kind, colorARGB: colorARGB,
+                            privateFlag: capability.flag, pictureURL: pictureURL)
+    }
+
+    /// The target `query` names in `targets`: an exact id first ("chrome:Profile 1"),
+    /// then a name ("Work"), then a name with its browser ("Work (Google Chrome)").
+    /// Case is ignored.
+    static func find(_ query: String, in targets: [LaunchTarget]) -> LaunchTarget? {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !q.isEmpty else { return nil }
+        return targets.first { $0.id.lowercased() == q }
+            ?? targets.first { $0.name.lowercased() == q }
+            ?? targets.first { $0.menuName(among: targets).lowercased() == q }
+    }
+}

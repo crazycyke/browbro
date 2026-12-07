@@ -5,7 +5,7 @@ BrowBro is a macOS menu-bar app that sits in front of your browsers. Click a lin
 opens in the browser or Chrome profile you choose. Rules can skip the picker entirely for
 sites you always open in the same place.
 
-<p align="center"><img src="docs/images/picker.png" width="360" alt="The BrowBro picker: Google Chrome, Safari and Chrome Incognito, each with a number key, under the link being opened"></p>
+<p align="center"><img src="docs/images/picker.png" width="532" alt="The BrowBro picker in the Row style: Google Chrome, the Chrome profiles Personal, Work and Acme Corp (each a Chrome icon with the profile's badge), Safari and Chrome Incognito, each with a number key, under the link being opened. Work is highlighted, with its account shown underneath"></p>
 
 > **This is a downstream fork** of [Tiago Moraes's BrowBro](https://github.com/tiagomoraes/browbro),
 > maintained at [crazycyke/browbro](https://github.com/crazycyke/browbro). It adds rules,
@@ -109,6 +109,50 @@ installed it uses `xcodebuild` instead, which also needs [XcodeGen](https://gith
 
 Setting up a second Mac? Use Settings → Sync & Backup. The default browser and folder access
 are set up separately on each Mac.
+
+## Send a page from your browser
+
+**Chrome, Edge, Brave, Vivaldi and Arc:** the [Open in BrowBro](extensions/chromium) extension
+adds a toolbar button (with an optional keyboard shortcut) and **Open Link in BrowBro** /
+**Open Page in BrowBro** to the right-click menu. Load it with **Developer mode → Load
+unpacked** from `extensions/chromium`; see its [README](extensions/chromium/README.md).
+
+**Safari, Firefox or any browser:** add a bookmark with this as its address, and click it to
+send the page you're on to BrowBro's picker:
+
+```text
+javascript:location.href='browbro://pick?url='+encodeURIComponent(location.href)
+```
+
+In Safari you can also use the Share menu with a shortcut (see below).
+
+## Shortcuts, scripts and other apps
+
+Any app that can open a link can drive BrowBro with a `browbro://` link:
+
+| Link | What it does |
+| --- | --- |
+| `browbro://open?url=LINK` | Handles the link as if you'd clicked it (rules, then the picker). |
+| `browbro://open?url=LINK&in=Work` | Opens it in the browser or profile named **Work**, no picker. |
+| `browbro://pick?url=LINK` | Always shows the picker. |
+
+- `in` is a name as shown in the picker ("Work", "Google Chrome", "Safari"), ignoring capitals.
+  If two have the same name, add the browser: `Work (Google Chrome)`. If nothing matches, the
+  picker shows instead.
+- Add `&background=1` to open without bringing the browser forward, or `&private=1` for a
+  private or Incognito window (Chrome, Brave, Vivaldi).
+- `LINK` must be an `http` or `https` link, URL-encoded. Link cleanup applies as usual.
+
+**Shortcuts:** use **URL Encode** on the link, then **Open URLs** with
+`browbro://open?in=Work&url=` followed by the encoded link. To send a page from Safari's Share
+menu, make a shortcut that receives URLs from the Share Sheet and opens
+`browbro://pick?url=` plus the encoded Shortcut Input.
+
+**Terminal or scripts:**
+
+```sh
+open "browbro://open?in=Work&url=https%3A%2F%2Fexample.com"
+```
 
 ## Contributing
 
