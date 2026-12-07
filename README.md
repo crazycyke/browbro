@@ -5,7 +5,7 @@ BrowBro is a macOS menu-bar app that sits in front of your browsers. Click a lin
 opens in the browser or Chrome profile you choose. Rules can skip the picker entirely for
 sites you always open in the same place.
 
-<p align="center"><img src="docs/images/picker.png" width="360" alt="The BrowBro picker: Google Chrome, Safari and Chrome Incognito, each with a number key, under the link being opened"></p>
+<p align="center"><img src="docs/images/picker.png" width="532" alt="The BrowBro picker in the Row style: Google Chrome, the Chrome profiles Personal, Work and Acme Corp (each a Chrome icon with the profile's badge), Safari and Chrome Incognito, each with a number key, under the link being opened. Work is highlighted, with its account shown underneath"></p>
 
 > **This is a downstream fork** of [Tiago Moraes's BrowBro](https://github.com/tiagomoraes/browbro),
 > maintained at [crazycyke/browbro](https://github.com/crazycyke/browbro). It adds rules,
