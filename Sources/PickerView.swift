@@ -53,10 +53,10 @@ struct PickerView: View {
                 .strokeBorder(BB.popoverRing, lineWidth: BB.hairline))
     }
 
-    /// Wide enough for every tile, up to 9 before it scrolls; never narrower than the header needs.
+    /// One line of up to `RowStrip.maxColumns` tiles; never narrower than the header needs.
     private var rowWidth: CGFloat {
-        let tiles = CGFloat(min(model.targets.count, 9))
-        return max(360, tiles * RowStrip.tileWidth + BB.padPopover * 2 + 8)
+        let columns = CGFloat(RowStrip.columns(for: model.targets.count))
+        return max(360, columns * RowStrip.tileWidth + BB.padPopover * 2 + 8)
     }
 
     @ViewBuilder private var targetList: some View {
@@ -110,27 +110,32 @@ struct TargetGlyph: View {
     }
 }
 
-/// Row style: a strip of icon tiles, each with its key; the highlighted
-/// target's name (and detail) underneath.
+/// Row style: icon tiles, each named, wrapping after `maxColumns` into a
+/// grid (12 profiles show as two rows of six). The highlighted target's
+/// name and detail (e.g. the account) show underneath.
 struct RowStrip: View {
     let model: PickerViewModel
-    static let tileWidth: CGFloat = 64
+    static let tileWidth: CGFloat = 86
+    static let maxColumns = 6
+
+    static func columns(for count: Int) -> Int { max(1, min(count, maxColumns)) }
 
     var body: some View {
+        let columns = Self.columns(for: model.targets.count)
+        let lines = stride(from: 0, to: model.targets.count, by: columns).map {
+            Array($0..<min($0 + columns, model.targets.count))
+        }
         VStack(spacing: 6) {
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(lines, id: \.first) { line in
                     HStack(spacing: 0) {
-                        ForEach(Array(model.targets.enumerated()), id: \.element.id) { index, target in
-                            tile(target, index: index).id(index)
+                        ForEach(line, id: \.self) { index in
+                            tile(model.targets[index], index: index)
                         }
                     }
-                    .padding(.horizontal, 4)
-                }
-                .onChange(of: model.selectedIndex) { _, index in
-                    withAnimation(BBMotion.easeOut(BBMotion.instant)) { proxy.scrollTo(index) }
                 }
             }
+            .padding(.horizontal, 4)
             selectedCaption
         }
         .padding(.top, 4)
@@ -138,15 +143,24 @@ struct RowStrip: View {
 
     private func tile(_ target: LaunchTarget, index: Int) -> some View {
         let selected = index == model.selectedIndex
-        return VStack(spacing: 5) {
-            TargetGlyph(target: target, size: 40)
-            if let key = model.quickKey(at: index) {
-                KeyCap(text: key, onAccent: selected)
-            } else {
-                Color.clear.frame(height: 19)
-            }
+        return VStack(spacing: 4) {
+            TargetGlyph(target: target, size: 36)
+                .overlay(alignment: .topTrailing) {
+                    if let key = model.quickKey(at: index) {
+                        KeyCap(text: key, onAccent: selected)
+                            .offset(x: 10, y: -6)
+                    }
+                }
+            Text(target.name)
+                .font(BBFont.caption)
+                .fontWeight(.medium)
+                .foregroundStyle(selected ? BB.onAccent : BB.textPrimary)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .frame(height: 28, alignment: .top)
         }
-        .frame(width: Self.tileWidth - 6, height: 78)
+        .padding(.top, 8)
+        .frame(width: Self.tileWidth - 6, height: 84)
         .background(selected ? BB.accentFill : .clear,
                     in: RoundedRectangle(cornerRadius: BB.radiusSM, style: .continuous))
         .frame(width: Self.tileWidth)
@@ -156,9 +170,9 @@ struct RowStrip: View {
             if inside { model.select(index) }
             (inside ? NSCursor.pointingHand : NSCursor.arrow).set()
         }
-        .help(target.name)
+        .help([target.name, target.subtitle].compactMap { $0 }.joined(separator: " — "))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(target.name)
+        .accessibilityLabel([target.name, target.subtitle].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { model.click(at: index) }
         .animation(BBMotion.easeOut(BBMotion.instant), value: selected)
@@ -166,17 +180,13 @@ struct RowStrip: View {
 
     private var selectedCaption: some View {
         let target = model.targets.indices.contains(model.selectedIndex) ? model.targets[model.selectedIndex] : nil
-        return VStack(spacing: 1) {
-            Text(target?.name ?? " ")
-                .font(BBFont.row)
-                .foregroundStyle(BB.textPrimary)
-            Text(target?.subtitle ?? " ")
-                .font(BBFont.rowSub)
-                .foregroundStyle(BB.textSecondary)
-        }
-        .lineLimit(1)
-        .frame(maxWidth: .infinity)
-        .padding(.bottom, 2)
+        return Text(target.map { [$0.name, $0.subtitle].compactMap { $0 }.joined(separator: " · ") } ?? " ")
+            .font(BBFont.rowSub)
+            .foregroundStyle(BB.textSecondary)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .frame(maxWidth: .infinity)
+            .padding(.bottom, 2)
     }
 }
 
@@ -184,14 +194,22 @@ struct RowStrip: View {
 /// target and the header buttons in the middle.
 struct RingPicker: View {
     let model: PickerViewModel
-    static let diameter: CGFloat = 300
-    private let radius: CGFloat = 112
+    /// Bigger rings for more targets, so the names around it don't collide.
+    static func diameter(for count: Int) -> CGFloat {
+        switch count {
+        case ...6: 340
+        case 7...8: 390
+        default: 460
+        }
+    }
+    private var diameter: CGFloat { Self.diameter(for: model.targets.count) }
+    private var radius: CGFloat { diameter / 2 - 64 }
 
     var body: some View {
         if model.showingHelp {
             PickerHelpCard()
                 .padding(BB.padPopover)
-                .frame(width: Self.diameter + 40)
+                .frame(width: 340)
                 .background(VisualEffectView(material: .popover))
                 .clipShape(RoundedRectangle(cornerRadius: BB.radiusLG, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: BB.radiusLG, style: .continuous)
@@ -216,7 +234,7 @@ struct RingPicker: View {
 
             center
         }
-        .frame(width: Self.diameter, height: Self.diameter)
+        .frame(width: diameter, height: diameter)
     }
 
     /// First target at 12 o'clock, then clockwise.
@@ -228,24 +246,36 @@ struct RingPicker: View {
 
     private func tile(_ target: LaunchTarget, index: Int) -> some View {
         let selected = index == model.selectedIndex
-        return ZStack(alignment: .bottomTrailing) {
-            TargetGlyph(target: target, size: 40)
-                .padding(9)
+        return VStack(spacing: 3) {
+            TargetGlyph(target: target, size: 34)
+                .padding(8)
                 .background(selected ? BB.accentFill : BB.fillQuiet, in: Circle())
-            if let key = model.quickKey(at: index) {
-                KeyCap(text: key, onAccent: selected)
-                    .offset(x: 4, y: 4)
-            }
+                .overlay(alignment: .topTrailing) {
+                    if let key = model.quickKey(at: index) {
+                        KeyCap(text: key, onAccent: selected)
+                            .offset(x: 6, y: -2)
+                    }
+                }
+            Text(target.name)
+                .font(BBFont.caption)
+                .fontWeight(selected ? .semibold : .medium)
+                .foregroundStyle(BB.textPrimary)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .frame(width: 90, height: 28, alignment: .top)
         }
-        .contentShape(Circle())
+        // Centre the icon (not icon + name) on the ring: the stack is
+        // 50 (icon) + 3 + 28 (name) tall, so the icon sits 15.5pt above its middle.
+        .offset(y: 15.5)
+        .contentShape(Rectangle())
         .onTapGesture { model.click(at: index) }
         .onHover { inside in
             if inside { model.select(index) }
             (inside ? NSCursor.pointingHand : NSCursor.arrow).set()
         }
-        .help(target.name)
+        .help([target.name, target.subtitle].compactMap { $0 }.joined(separator: " — "))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(target.name)
+        .accessibilityLabel([target.name, target.subtitle].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { model.click(at: index) }
         .animation(BBMotion.easeOut(BBMotion.instant), value: selected)

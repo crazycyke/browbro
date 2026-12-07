@@ -34,6 +34,8 @@ final class PickerViewModel {
     private(set) var copied = false
     /// The "?" shortcuts card is showing.
     private(set) var showingHelp = false
+    /// Targets per line in the Row style's grid; ↑↓ move a whole line there.
+    var columns = 1
     private var copiedGeneration = 0
 
     /// The chosen target, and whether to open it in the background (the
@@ -110,8 +112,10 @@ final class PickerViewModel {
             if showingHelp { toggleHelp() } else { onCancel?() }
             return true
         case 36, 76: commitSelected(inBackground: Self.wantsBackground(event.modifierFlags)); return true   // return / enter
-        case 125, 124: moveDown(); return true       // down / right arrow
-        case 126, 123: moveUp(); return true         // up / left arrow
+        case 124: moveDown(); return true            // right arrow
+        case 123: moveUp(); return true              // left arrow
+        case 125: select(min(selectedIndex + columns, targets.count - 1)); return true   // down arrow
+        case 126: select(max(selectedIndex - columns, 0)); return true                   // up arrow
         default:
             break
         }

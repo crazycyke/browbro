@@ -60,11 +60,11 @@ enum PickerStyle: String, CaseIterable, Identifiable {
     case list
     /// A horizontal strip of icons, the highlighted one's name underneath.
     case row
-    /// Icons in a circle around the cursor. More than `ringLimit` targets
-    /// fall back to `row`.
+    /// Icons in a circle around the cursor, each named. More than
+    /// `ringLimit` targets fall back to `row`.
     case ring
 
-    static let ringLimit = 8
+    static let ringLimit = 12
 
     var id: String { rawValue }
     var label: String {

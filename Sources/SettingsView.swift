@@ -300,8 +300,8 @@ struct SettingsView: View {
     private var pickerStyleDescription: String {
         switch pickerStyle {
         case .list: "A list with names, next to the cursor."
-        case .row: "A row of icons; the highlighted one's name shows underneath."
-        case .ring: "Icons in a circle around the cursor. With more than \(PickerStyle.ringLimit), a row is shown instead."
+        case .row: "Named icons in a row, wrapping after \(RowStrip.maxColumns); the highlighted one's account shows underneath."
+        case .ring: "Named icons in a circle around the cursor. With more than \(PickerStyle.ringLimit), a row is shown instead."
         }
     }
 
