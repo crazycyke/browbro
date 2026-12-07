@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`browbro://` links** for Shortcuts, scripts and other apps: `browbro://open?url=…` routes a
+  link like a click, `&in=Work` opens it straight in that browser or profile (with
+  `&background=1` or `&private=1` if wanted), and `browbro://pick?url=…` always shows the
+  picker. Only http and https links are accepted, and link cleanup applies. See the README.
+
 ## [0.3.2] - 2026-12-07
 
 ### Changed
