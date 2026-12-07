@@ -58,7 +58,7 @@ struct SettingsView: View {
                     #if SPARKLE
                     updatesGroup
                     #endif
-                    supportGroup
+                    aboutGroup
                     versionFooter
                 }
                 .padding(BB.padPanel)
@@ -616,46 +616,30 @@ struct SettingsView: View {
         #endif
     }
 
-    // MARK: Support
+    // MARK: About this version
 
-    /// The ask, kept quiet and last: three link rows, System-Settings style.
-    /// The free option is a first-class row on purpose — no tiers, no minimums.
-    /// The Mac App Store build omits the payment links (guideline 3.1.1), so its
-    /// one row can't be described relative to them.
-    private var supportGroup: some View {
-        #if APPSTORE
-        SettingsGroup(title: "Support the project") {
-            SupportLinkRow(
-                symbol: "star.fill",
-                tile: Color(red: 0xEC / 255, green: 0x9A / 255, blue: 0x00 / 255),
-                label: "Star the repo",
-                description: "Free — and it helps more people find BrowBro.",
-                url: BBLinks.repo)
-        }
-        #else
-        SettingsGroup(title: "Support the project", hint: "any amount helps") {
-            SupportLinkRow(
-                symbol: "heart.fill",
-                tile: Color(red: 0xDB / 255, green: 0x61 / 255, blue: 0xA2 / 255),
-                label: "Sponsor on GitHub",
-                description: "One-time or monthly — you pick the amount.",
-                url: BBLinks.sponsors)
+    /// This build comes from a downstream fork, not the original project:
+    /// say so, and link both repos.
+    private var aboutGroup: some View {
+        SettingsGroup(title: "About this version") {
+            SettingsRow(
+                label: "A downstream fork",
+                description: "This BrowBro is a fork of Tiago Moraes's original project, with extra features and fixes. Report problems with this version to the fork, not the original.")
             BBDivider().padding(.leading, 12)
             SupportLinkRow(
-                symbol: "cup.and.saucer.fill",
-                tile: Color(red: 0xE8 / 255, green: 0x54 / 255, blue: 0x51 / 255),
-                label: "Buy me a coffee",
-                description: "A one-off on Ko-fi — no account needed.",
-                url: BBLinks.kofi)
+                symbol: "arrow.triangle.branch",
+                tile: Color(red: 0x3B / 255, green: 0x82 / 255, blue: 0xF6 / 255),
+                label: "This fork on GitHub",
+                description: "github.com/crazycyke/browbro",
+                url: BBLinks.forkRepo)
             BBDivider().padding(.leading, 12)
             SupportLinkRow(
-                symbol: "star.fill",
-                tile: Color(red: 0xEC / 255, green: 0x9A / 255, blue: 0x00 / 255),
-                label: "Star the repo",
-                description: "Free — and it helps just as much.",
+                symbol: "house.fill",
+                tile: Color(red: 0x6B / 255, green: 0x72 / 255, blue: 0x80 / 255),
+                label: "Original project on GitHub",
+                description: "github.com/tiagomoraes/browbro",
                 url: BBLinks.repo)
         }
-        #endif
     }
 }
 
