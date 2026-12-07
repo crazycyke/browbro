@@ -59,6 +59,9 @@ struct SettingsView: View {
                     rulesGroup
                     linkCleanupGroup
                     rewritesGroup
+                    SettingsGroup(title: "Test a link", hint: "nothing is opened") {
+                        LinkTester(catalog: catalog)
+                    }
                     quickKeysGroup
                     privateWindowsGroup
                     behaviorGroup
@@ -1070,7 +1073,7 @@ private struct RuleRow: View {
         Menu {
             Button("Any app") { onSource(nil, nil) }
             Divider()
-            ForEach(Self.runningApps(), id: \.bundleID) { app in
+            ForEach(runningRegularApps(), id: \.bundleID) { app in
                 Button(app.name) { onSource(app.bundleID, app.name) }
             }
             Divider()
@@ -1090,19 +1093,6 @@ private struct RuleRow: View {
     private var sourceLabel: String {
         guard let id = rule.sourceBundleID else { return "Any app" }
         return rule.sourceName ?? id
-    }
-
-    /// Apps with a Dock presence right now, by name (BrowBro itself excluded).
-    private static func runningApps() -> [(bundleID: String, name: String)] {
-        var seen = Set<String>()
-        return NSWorkspace.shared.runningApplications
-            .filter { $0.activationPolicy == .regular && $0.bundleIdentifier != Bundle.main.bundleIdentifier }
-            .compactMap { app -> (bundleID: String, name: String)? in
-                guard let id = app.bundleIdentifier, let name = app.localizedName,
-                      seen.insert(id).inserted else { return nil }
-                return (id, name)
-            }
-            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
     /// The target menu's "Other app…" item; never saved.
@@ -1470,5 +1460,140 @@ private struct CatalogDropDelegate: DropDelegate {
     func performDrop(info: DropInfo) -> Bool {
         draggingID = nil
         return true
+    }
+}
+
+/// Apps with a Dock presence right now, by name (BrowBro itself excluded).
+@MainActor
+private func runningRegularApps() -> [(bundleID: String, name: String)] {
+    var seen = Set<String>()
+    return NSWorkspace.shared.runningApplications
+        .filter { $0.activationPolicy == .regular && $0.bundleIdentifier != Bundle.main.bundleIdentifier }
+        .compactMap { app -> (bundleID: String, name: String)? in
+            guard let id = app.bundleIdentifier, let name = app.localizedName,
+                  seen.insert(id).inserted else { return nil }
+            return (id, name)
+        }
+        .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+}
+
+/// Settings → Test a link: runs a pasted link through the same cleanup and
+/// rules a real click gets, and says what would happen. Nothing is opened.
+private struct LinkTester: View {
+    let catalog: TargetCatalog
+    @State private var input = ""
+    @State private var source: (bundleID: String, name: String)?
+    @State private var expanded: URL?
+    @State private var expanding = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            TextField("Paste a link", text: $input)
+                .font(BBFont.url)
+                .textFieldStyle(.plain)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .background(BB.fillQuiet, in: RoundedRectangle(cornerRadius: BB.radiusSM, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: BB.radiusSM, style: .continuous)
+                        .strokeBorder(BB.borderHairline, lineWidth: BB.hairline))
+            HStack(spacing: 4) {
+                Text("As if clicked in")
+                    .font(BBFont.caption)
+                    .foregroundStyle(BB.textTertiary)
+                Menu {
+                    Button("Any app") { source = nil }
+                    Divider()
+                    ForEach(runningRegularApps(), id: \.bundleID) { app in
+                        Button(app.name) { source = app }
+                    }
+                } label: {
+                    Text(source?.name ?? "Any app").font(BBFont.caption)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                Spacer(minLength: 0)
+            }
+            if let report {
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(Array(report.lines.enumerated()), id: \.offset) { _, line in
+                        Text(line)
+                            .font(BBFont.rowSub)
+                            .foregroundStyle(BB.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Text(report.outcome)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(BB.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .textSelection(.enabled)
+            }
+        }
+        .padding(EdgeInsets(top: 10, leading: 12, bottom: 12, trailing: 12))
+        .task(id: input) { await expandIfNeeded() }
+    }
+
+    private var parsed: URL? {
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let withScheme = trimmed.contains("://") ? trimmed : "https://" + trimmed
+        guard let url = URL(string: withScheme), url.host != nil else { return nil }
+        return url
+    }
+
+    private var report: (lines: [String], outcome: String)? {
+        guard !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        guard let url = parsed, LinkPolicy.isRoutable(url) else {
+            return ([], "Not a web link, so BrowBro wouldn't open it.")
+        }
+        let options = LinkPipeline.Options.current
+        var lines: [String] = []
+        let first = LinkPipeline.transform(url, options: options)
+        lines += first.steps
+        var final = first.url
+        if Preferences.expandShortLinks, ShortLinkResolver.isShortLink(first.url) {
+            if expanding {
+                lines.append("Expanding short link…")
+            } else if let expanded, expanded != first.url {
+                lines.append("Expanded short link → \(expanded.host ?? "")")
+                let second = LinkPipeline.transform(expanded, options: options)
+                lines += second.steps
+                final = second.url
+            } else {
+                lines.append("Short link couldn't be expanded; used as is")
+            }
+        } else if ShortLinkResolver.isShortLink(first.url) {
+            lines.append("Short link (turn on \u{201C}Expand short links\u{201D} to route by where it goes)")
+        }
+        if final != url { lines.append("Opens as \(final.absoluteString)") }
+
+        if let rule = RuleStore.shared.match(final, sourceBundleID: source?.bundleID) {
+            let target = catalog.all.first { $0.id == rule.targetID }
+                ?? LaunchTarget.installedApp(forTargetID: rule.targetID)
+            let what = [rule.pattern.isEmpty ? nil : rule.pattern,
+                        rule.sourceName.map { "from \($0)" }].compactMap { $0 }.joined(separator: " ")
+            return (lines, "Rule \u{201C}\(what)\u{201D} opens it in \(target?.name ?? "a missing target") without asking.")
+        }
+        if Preferences.requireModifierForPicker {
+            let plain = catalog.plainClickTarget()?.name ?? "the plain-click browser"
+            return (lines, "No rule matches: a plain click opens it in \(plain); holding \(Preferences.triggerModifier.symbol) shows the picker.")
+        }
+        return (lines, "No rule matches: BrowBro shows the picker.")
+    }
+
+    private func expandIfNeeded() async {
+        expanded = nil
+        guard Preferences.expandShortLinks, let url = parsed else { return }
+        let first = LinkPipeline.transform(url, options: .current).url
+        guard ShortLinkResolver.isShortLink(first) else { return }
+        // Wait for typing to pause before contacting the shortener.
+        try? await Task.sleep(for: .milliseconds(500))
+        guard !Task.isCancelled else { return }
+        expanding = true
+        let result = await ShortLinkResolver.resolve(first)
+        guard !Task.isCancelled else { return }
+        expanded = result
+        expanding = false
     }
 }
