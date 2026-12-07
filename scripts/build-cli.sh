@@ -25,8 +25,9 @@ CONTENTS="$APP_DIR/Contents"
 MACOS="$CONTENTS/MacOS"
 RESOURCES="$CONTENTS/Resources"
 BUNDLE_ID="cloud.tiagomoraes.browbro"
-VERSION="0.1.7"
-BUILD="7"
+# Same version as the Xcode build: the first (base) values in project.yml.
+VERSION="$(awk -F'"' '/^ *MARKETING_VERSION:/ {print $2; exit}' project.yml)"
+BUILD="$(awk -F'"' '/^ *CURRENT_PROJECT_VERSION:/ {print $2; exit}' project.yml)"
 DEPLOY="14.0"
 
 echo "▶ Compiling with Command Line Tools SDK…"
