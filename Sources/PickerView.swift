@@ -46,7 +46,7 @@ struct PickerView: View {
         }
         .padding(BB.padPopover)
         .frame(width: width)
-        .background(VisualEffectView(material: Preferences.pickerBackground.material))
+        .background(PickerBackdrop())
         .clipShape(RoundedRectangle(cornerRadius: BB.radiusLG, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: BB.radiusLG, style: .continuous)
@@ -216,7 +216,7 @@ struct RingPicker: View {
             PickerHelpCard()
                 .padding(BB.padPopover)
                 .frame(width: 340)
-                .background(VisualEffectView(material: Preferences.pickerBackground.material))
+                .background(PickerBackdrop())
                 .clipShape(RoundedRectangle(cornerRadius: BB.radiusLG, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: BB.radiusLG, style: .continuous)
                     .strokeBorder(BB.popoverRing, lineWidth: BB.hairline))
@@ -229,7 +229,7 @@ struct RingPicker: View {
         ZStack {
             Circle()
                 .fill(.clear)
-                .background(VisualEffectView(material: Preferences.pickerBackground.material))
+                .background(PickerBackdrop())
                 .clipShape(Circle())
                 .overlay(Circle().strokeBorder(BB.popoverRing, lineWidth: BB.hairline))
 
@@ -526,4 +526,21 @@ struct TargetRowView: View {
     }
 
     private var leading: some View { TargetGlyph(target: target) }
+}
+
+/// The picker's backdrop: the system popover blur (Standard), or for Glass the
+/// HUD blur under a dark tint. The HUD blur alone turns mid-grey over a white
+/// window, where the dark-mode secondary text (light grey) disappears; the
+/// tint keeps it dark over anything while the colours behind still show.
+struct PickerBackdrop: View {
+    private let background = Preferences.pickerBackground
+
+    var body: some View {
+        ZStack {
+            VisualEffectView(material: background.material)
+            if background == .glass {
+                Color.black.opacity(0.6)
+            }
+        }
+    }
 }
