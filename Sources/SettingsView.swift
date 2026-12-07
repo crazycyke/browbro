@@ -30,6 +30,8 @@ struct SettingsView: View {
     @State private var rewrites = RewriteStore.shared
     @State private var tracking = TrackingStore.shared
     @State private var showBuiltInTracking = false
+    /// The built-in tracking parameter being edited in place, by original name.
+    @State private var editingBuiltIn: String?
     @AppStorage(Preferences.skipSingleKey) private var skipSingle = false
     @AppStorage(Preferences.requireModifierKey) private var requireModifier = false
     @AppStorage(Preferences.triggerModifierKey) private var triggerModifier: TriggerModifier = .option
@@ -461,7 +463,7 @@ struct SettingsView: View {
             if tracking.custom.isEmpty {
                 SettingsRow(
                     label: "Your parameters",
-                    description: "Add a parameter to remove: an exact name like trk, or a prefix like hs_*. List sites to remove it only there. To change a built-in one, click its ✎ below.")
+                    description: "Add a parameter to remove: an exact name like trk, or a prefix like hs_*. List sites to remove it only there. Built-in ones are below: ✎ edits one in place.")
             } else {
                 ForEach(Array(tracking.custom.enumerated()), id: \.element.id) { index, entry in
                     if index > 0 { BBDivider().padding(.leading, 12) }
@@ -510,57 +512,44 @@ struct SettingsView: View {
             .padding(.vertical, 10)
 
             if showBuiltInTracking {
-                ForEach(LinkCleaner.builtIn) { entry in
+                ForEach(LinkCleaner.builtIn.filter { !tracking.removedBuiltIns.contains($0.name) }) { original in
                     BBDivider().padding(.leading, 12)
-                    HStack(spacing: 10) {
-                        Text(entry.name)
-                            .font(BBFont.url)
-                            .foregroundStyle(BB.textPrimary)
-                        Text(tracking.isCustomized(entry) ? "edited in your list above"
-                             : entry.sites.isEmpty ? "every site" : entry.sites)
-                            .font(BBFont.rowSub)
-                            .foregroundStyle(BB.textSecondary)
-                            .lineLimit(1)
-                        Spacer()
-                        Button {
-                            withAnimation(BBMotion.easeOut(BBMotion.panel)) { tracking.customize(entry) }
-                        } label: {
-                            Image(systemName: "pencil")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(BB.iconSecondary)
-                                .frame(width: 18, height: 18)
-                        }
-                        .buttonStyle(.plain)
-                        .cursor(.pointingHand)
-                        .help("Edit: copy \(entry.name) to your list, where you can change or delete it")
-                        .accessibilityLabel("Edit \(entry.name)")
-                        .disabled(tracking.isCustomized(entry))
-                        .opacity(tracking.isCustomized(entry) ? 0 : 1)
-                        BBSwitch(isOn: Binding(
-                                    get: { !tracking.disabledBuiltIns.contains(entry.name) },
-                                    set: { tracking.setBuiltIn(entry.name, enabled: $0) }),
-                                 label: "Remove \(entry.name)", size: .sm)
-                    }
-                    .padding(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 10))
-                    .opacity(tracking.disabledBuiltIns.contains(entry.name) ? 0.55 : 1)
+                    BuiltInTrackingRow(
+                        original: original,
+                        entry: tracking.config.effective(original),
+                        edited: tracking.isEdited(original),
+                        editing: editingBuiltIn == original.name,
+                        onEdit: { editingBuiltIn = editingBuiltIn == original.name ? nil : original.name },
+                        onName: { tracking.editBuiltIn(original, name: $0) },
+                        onSites: { tracking.editBuiltIn(original, sites: $0) },
+                        onReset: { tracking.resetBuiltIn(original) },
+                        onToggle: { tracking.setBuiltIn(original.name, enabled: $0) },
+                        onRemove: {
+                            if editingBuiltIn == original.name { editingBuiltIn = nil }
+                            tracking.removeBuiltIn(original)
+                        })
                 }
-                if !tracking.disabledBuiltIns.isEmpty {
+                if tracking.builtInsChanged {
                     BBDivider().padding(.leading, 12)
-                    Button("Turn all built-ins back on") { tracking.restoreBuiltIns() }
-                        .buttonStyle(BBButtonStyle(variant: .ghost, size: .sm))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 6)
+                    Button("Restore the original built-in list") {
+                        editingBuiltIn = nil
+                        tracking.restoreBuiltIns()
+                    }
+                    .buttonStyle(BBButtonStyle(variant: .ghost, size: .sm))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
                 }
             }
         }
         .opacity(cleanLinks ? 1 : 0.6)
         .animation(BBMotion.easeOut(BBMotion.panel), value: tracking.custom.count)
+        .animation(BBMotion.easeOut(BBMotion.panel), value: tracking.removedBuiltIns.count)
     }
 
     private var builtInTrackingSummary: String {
-        let total = LinkCleaner.builtIn.count
-        let off = tracking.disabledBuiltIns.intersection(LinkCleaner.builtIn.map(\.name)).count
-        return off == 0 ? "\(total) parameters" : "\(total - off) of \(total) on"
+        let shown = tracking.config.builtIns
+        let on = shown.filter(\.enabled).count
+        return on == shown.count ? "\(shown.count) parameters" : "\(on) of \(shown.count) on"
     }
 
     // MARK: Rewrites
@@ -1404,6 +1393,88 @@ private struct TrackingRow: View {
                 RoundedRectangle(cornerRadius: BB.radiusSM, style: .continuous)
                     .strokeBorder(BB.borderHairline, lineWidth: BB.hairline))
             .help(help)
+            .frame(maxWidth: .infinity)
+    }
+}
+
+/// A built-in tracking parameter: name and sites, ✎ to edit them in place,
+/// on/off, and × to remove it from the list.
+private struct BuiltInTrackingRow: View {
+    let original: TrackingParameter
+    let entry: TrackingParameter
+    let edited: Bool
+    let editing: Bool
+    let onEdit: () -> Void
+    let onName: (String) -> Void
+    let onSites: (String) -> Void
+    let onReset: () -> Void
+    let onToggle: (Bool) -> Void
+    let onRemove: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if editing {
+                field("name or prefix*", text: entry.name, set: onName)
+                    .frame(width: 150)
+                field("every site", text: entry.sites, set: onSites)
+                if edited {
+                    Button("Reset", action: onReset)
+                        .buttonStyle(BBButtonStyle(variant: .ghost, size: .sm))
+                        .help("Back to the original: \(original.name), \(original.sites.isEmpty ? "every site" : original.sites)")
+                }
+                Button("Done", action: onEdit)
+                    .buttonStyle(BBButtonStyle(variant: .secondary, size: .sm))
+            } else {
+                Text(entry.name)
+                    .font(BBFont.url)
+                    .foregroundStyle(BB.textPrimary)
+                Text(entry.sites.isEmpty ? "every site" : entry.sites)
+                    .font(BBFont.rowSub)
+                    .foregroundStyle(BB.textSecondary)
+                    .lineLimit(1)
+                if edited {
+                    Text("edited")
+                        .font(BBFont.caption)
+                        .foregroundStyle(BB.textTertiary)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(BB.fillQuiet, in: Capsule())
+                        .help("Originally \(original.name), \(original.sites.isEmpty ? "every site" : original.sites)")
+                }
+                Spacer()
+                iconButton("pencil", help: "Edit \(entry.name)", action: onEdit)
+            }
+            BBSwitch(isOn: Binding(get: { entry.enabled }, set: onToggle),
+                     label: "Remove \(entry.name)", size: .sm)
+            iconButton("xmark", help: "Remove \(entry.name) from the list", action: onRemove)
+        }
+        .padding(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 10))
+        .opacity(entry.enabled || editing ? 1 : 0.55)
+    }
+
+    private func iconButton(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(BB.iconSecondary)
+                .frame(width: 18, height: 18)
+        }
+        .buttonStyle(.plain)
+        .cursor(.pointingHand)
+        .help(help)
+        .accessibilityLabel(help)
+    }
+
+    private func field(_ placeholder: String, text: String, set: @escaping (String) -> Void) -> some View {
+        TextField(placeholder, text: Binding(get: { text }, set: set))
+            .font(BBFont.url)
+            .textFieldStyle(.plain)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(BB.fillQuiet, in: RoundedRectangle(cornerRadius: BB.radiusSM, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: BB.radiusSM, style: .continuous)
+                    .strokeBorder(BB.borderHairline, lineWidth: BB.hairline))
             .frame(maxWidth: .infinity)
     }
 }

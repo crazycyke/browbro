@@ -23,8 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   hot-key API, so no Accessibility permission is needed.
 - **Edit the tracking parameters** (Settings → Link Cleanup → Tracking parameters): add your
   own (an exact name like `trk`, or a prefix like `hs_*`), optionally only on certain sites,
-  and switch any built-in one off. ✎ on a built-in copies it to your list to change its
-  name or sites, or delete it. Synced and exported with your other settings. Test a
+  and switch any built-in one off. Built-in ones can be edited in place (✎: change the name
+  or the sites, Reset to undo) or removed (×); "Restore the original built-in list" undoes it all. Synced and exported with your other settings. Test a
   link shows which entry removed each parameter, e.g. "utm_source (utm_*)".
 - **More built-in tracking parameters:** `srsltid` (Google Shopping) and `_gl` (Google
   Analytics linker).
