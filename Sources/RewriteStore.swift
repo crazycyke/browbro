@@ -89,6 +89,22 @@ final class TrackingStore {
         persist()
     }
 
+    /// Edit a built-in: copy it to the user's list, where it can be changed
+    /// or deleted, and switch the built-in off so only the copy applies.
+    func customize(_ builtIn: TrackingParameter) {
+        if !custom.contains(where: { $0.key == builtIn.key && $0.isPrefix == builtIn.isPrefix }) {
+            custom.append(TrackingParameter(name: builtIn.name, sites: builtIn.sites))
+        }
+        disabledBuiltIns.insert(builtIn.name)
+        persist()
+    }
+
+    /// Whether `builtIn` was copied to the user's list to be edited.
+    func isCustomized(_ builtIn: TrackingParameter) -> Bool {
+        disabledBuiltIns.contains(builtIn.name)
+            && custom.contains { $0.key == builtIn.key && $0.isPrefix == builtIn.isPrefix }
+    }
+
     func restoreBuiltIns() {
         disabledBuiltIns = []
         persist()

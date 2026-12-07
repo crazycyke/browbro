@@ -461,7 +461,7 @@ struct SettingsView: View {
             if tracking.custom.isEmpty {
                 SettingsRow(
                     label: "Your parameters",
-                    description: "Add a parameter to remove: an exact name like trk, or a prefix like hs_*. List sites to remove it only there.")
+                    description: "Add a parameter to remove: an exact name like trk, or a prefix like hs_*. List sites to remove it only there. To change a built-in one, click its ✎ below.")
             } else {
                 ForEach(Array(tracking.custom.enumerated()), id: \.element.id) { index, entry in
                     if index > 0 { BBDivider().padding(.leading, 12) }
@@ -516,11 +516,26 @@ struct SettingsView: View {
                         Text(entry.name)
                             .font(BBFont.url)
                             .foregroundStyle(BB.textPrimary)
-                        Text(entry.sites.isEmpty ? "every site" : entry.sites)
+                        Text(tracking.isCustomized(entry) ? "edited in your list above"
+                             : entry.sites.isEmpty ? "every site" : entry.sites)
                             .font(BBFont.rowSub)
                             .foregroundStyle(BB.textSecondary)
                             .lineLimit(1)
                         Spacer()
+                        Button {
+                            withAnimation(BBMotion.easeOut(BBMotion.panel)) { tracking.customize(entry) }
+                        } label: {
+                            Image(systemName: "pencil")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(BB.iconSecondary)
+                                .frame(width: 18, height: 18)
+                        }
+                        .buttonStyle(.plain)
+                        .cursor(.pointingHand)
+                        .help("Edit: copy \(entry.name) to your list, where you can change or delete it")
+                        .accessibilityLabel("Edit \(entry.name)")
+                        .disabled(tracking.isCustomized(entry))
+                        .opacity(tracking.isCustomized(entry) ? 0 : 1)
                         BBSwitch(isOn: Binding(
                                     get: { !tracking.disabledBuiltIns.contains(entry.name) },
                                     set: { tracking.setBuiltIn(entry.name, enabled: $0) }),
