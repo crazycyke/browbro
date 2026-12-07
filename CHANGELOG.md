@@ -24,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `xcancel.com` or `reddit.com` → `old.reddit.com`. Subdomains and `www.` count.
 - **Rules can open any app**, not only browsers: choose "Other app…" in a rule's menu,
   e.g. Zoom or Spotify links in their apps. The app must accept web links.
+- **Open in the background.** Hold ⇧ while choosing in the picker (Return, a key, or a
+  click) and the link opens without bringing the browser to the front. If ⇧ is your
+  "hold a key" trigger, use ⌥ instead.
 - **Remove tracking from links** (Settings → Link cleanup, on by default). `utm_*`,
   `fbclid`, `gclid`, `msclkid` and similar parameters are stripped before a link is
   recorded, matched against rules, shown or opened.

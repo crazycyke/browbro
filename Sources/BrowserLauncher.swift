@@ -7,8 +7,10 @@ private let launchLog = Logger(subsystem: "cloud.tiagomoraes.browbro", category:
 enum BrowserLauncher {
 
     /// Open a URL in an arbitrary browser app bundle.
-    static func open(_ url: URL, withAppAt appURL: URL, completion: ((Error?) -> Void)? = nil) {
+    static func open(_ url: URL, withAppAt appURL: URL, activate: Bool = true,
+                     completion: ((Error?) -> Void)? = nil) {
         let config = NSWorkspace.OpenConfiguration()
+        config.activates = activate
         NSWorkspace.shared.open([url], withApplicationAt: appURL, configuration: config) { _, error in
             completion?(error)
         }
@@ -34,10 +36,10 @@ enum BrowserLauncher {
     /// is the wrong shape: a cold-started browser would be BrowBro's child, so
     /// macOS would attribute its camera / microphone prompts to BrowBro, and it
     /// would inherit BrowBro's environment. Launch Services makes it a peer.
-    static func open(_ url: URL, withAppAt appURL: URL, arguments flags: [String]) {
+    static func open(_ url: URL, withAppAt appURL: URL, arguments flags: [String], activate: Bool = true) {
         let config = NSWorkspace.OpenConfiguration()
         config.arguments = flags + [url.absoluteString]
-        config.activates = true
+        config.activates = activate
         config.createsNewApplicationInstance = true
         launchLog.info("workspace launch \(appURL.lastPathComponent, privacy: .public) flags=\(flags.joined(separator: " "), privacy: .public)")
         NSWorkspace.shared.openApplication(at: appURL, configuration: config) { _, error in
@@ -49,7 +51,10 @@ enum BrowserLauncher {
 
     /// Launch a resolved target (browser, Chrome profile, or a Private Window
     /// variant of either) with a URL.
-    static func launch(_ target: LaunchTarget, url: URL) {
+    /// - Parameter activate: false opens it in the background: the browser
+    ///   isn't brought to the front, and no Space planning is done (there is
+    ///   nothing to switch to).
+    static func launch(_ target: LaunchTarget, url: URL, activate: Bool = true) {
         // Last line of defense: the URL is about to become an argv entry.
         // Entry points already filter (AppDelegate, PickerController).
         guard LinkPolicy.isRoutable(url) else {
@@ -62,6 +67,10 @@ enum BrowserLauncher {
         }
         if let privateFlag = target.privateFlag {
             flags.append(privateFlag)
+        }
+        guard activate else {
+            launchLog.log("\(target.id, privacy: .public): opening in the background")
+            return open(url, target: target, flags: flags, activate: false)
         }
         guard Preferences.openInCurrentSpace else { return open(url, target: target, flags: flags) }
         #if APPSTORE
@@ -106,11 +115,11 @@ enum BrowserLauncher {
         open(url, target: target, flags: flags + [newWindowFlag(for: target)].compactMap { $0 })
     }
 
-    private static func open(_ url: URL, target: LaunchTarget, flags: [String]) {
+    private static func open(_ url: URL, target: LaunchTarget, flags: [String], activate: Bool = true) {
         if flags.isEmpty {
-            open(url, withAppAt: target.appURL)
+            open(url, withAppAt: target.appURL, activate: activate)
         } else {
-            open(url, withAppAt: target.appURL, arguments: flags)
+            open(url, withAppAt: target.appURL, arguments: flags, activate: activate)
         }
     }
 

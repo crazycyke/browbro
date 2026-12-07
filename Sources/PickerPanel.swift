@@ -122,8 +122,8 @@ final class PickerController {
 
         let model = PickerViewModel(url: url, targets: targets, source: source,
                                     initialSelection: initialSelection)
-        model.onCommit = { [weak self] target in
-            self?.launch(target, url: url)
+        model.onCommit = { [weak self] target, inBackground in
+            self?.launch(target, url: url, inBackground: inBackground)
             self?.dismiss()
         }
         model.onCancel = { [weak self] in self?.dismiss() }
@@ -167,8 +167,8 @@ final class PickerController {
         }
     }
 
-    private func launch(_ target: LaunchTarget, url: URL) {
-        BrowserLauncher.launch(target, url: url)
+    private func launch(_ target: LaunchTarget, url: URL, inBackground: Bool = false) {
+        BrowserLauncher.launch(target, url: url, activate: !inBackground)
         Preferences.lastUsedTargetID = target.id
         LinkStore.shared.recordOpen(url, in: target.name)
     }

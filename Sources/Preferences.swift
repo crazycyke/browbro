@@ -41,6 +41,11 @@ enum TriggerModifier: String, CaseIterable {
         }
     }
 
+    /// The key that opens a pick in the background: ⇧, or ⌥ when ⇧ is the
+    /// trigger key (it may still be held when the picker appears).
+    var backgroundFlag: NSEvent.ModifierFlags { self == .shift ? .option : .shift }
+    var backgroundSymbol: String { self == .shift ? "\u{2325}" : "\u{21E7}" }
+
     /// Whether this modifier is physically held *right now*. Read the instant a
     /// link arrives (moments after the click), so a still-held key is detected —
     /// this is a snapshot of hardware state and needs no special permission.
