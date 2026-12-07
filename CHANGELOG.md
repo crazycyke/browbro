@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Settings → About this version** replaces "Support the project". It says this build
+  is a downstream fork and links both the fork and the original repo, without donation
+  links.
+
 ## [0.2.0] - 2026-12-07
 
 ### Changed

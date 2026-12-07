@@ -92,9 +92,10 @@ struct AppIconView: View {
 // MARK: - Canonical project links
 
 enum BBLinks {
+    /// The original (upstream) project.
     static let repo = URL(string: "https://github.com/tiagomoraes/browbro")!
-    static let sponsors = URL(string: "https://github.com/sponsors/tiagomoraes")!
-    static let kofi = URL(string: "https://ko-fi.com/tiagomoraes")!
+    /// The downstream fork this build comes from.
+    static let forkRepo = URL(string: "https://github.com/crazycyke/browbro")!
     /// Trailing slash on purpose: the slashless form answers with a 301.
     static let privacy = URL(string: "https://browbro.tiagomoraes.cloud/privacy/")!
     /// Direct builds send "Support" to the donation block. The Mac App Store
