@@ -46,7 +46,7 @@ struct PickerView: View {
         }
         .padding(BB.padPopover)
         .frame(width: width)
-        .background(VisualEffectView(material: .popover))
+        .background(VisualEffectView(material: Preferences.pickerBackground.material))
         .clipShape(RoundedRectangle(cornerRadius: BB.radiusLG, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: BB.radiusLG, style: .continuous)
@@ -216,7 +216,7 @@ struct RingPicker: View {
             PickerHelpCard()
                 .padding(BB.padPopover)
                 .frame(width: 340)
-                .background(VisualEffectView(material: .popover))
+                .background(VisualEffectView(material: Preferences.pickerBackground.material))
                 .clipShape(RoundedRectangle(cornerRadius: BB.radiusLG, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: BB.radiusLG, style: .continuous)
                     .strokeBorder(BB.popoverRing, lineWidth: BB.hairline))
@@ -229,7 +229,7 @@ struct RingPicker: View {
         ZStack {
             Circle()
                 .fill(.clear)
-                .background(VisualEffectView(material: .popover))
+                .background(VisualEffectView(material: Preferences.pickerBackground.material))
                 .clipShape(Circle())
                 .overlay(Circle().strokeBorder(BB.popoverRing, lineWidth: BB.hairline))
 

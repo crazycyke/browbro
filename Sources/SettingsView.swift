@@ -36,6 +36,7 @@ struct SettingsView: View {
     @AppStorage(Preferences.openInCurrentSpaceKey) private var openInCurrentSpace = true
     @AppStorage(Preferences.currentDisplayOnlyKey) private var currentDisplayOnly = false
     @AppStorage(Preferences.pickerStyleKey) private var pickerStyle: PickerStyle = .list
+    @AppStorage(Preferences.pickerBackgroundKey) private var pickerBackground: PickerBackground = .standard
     @State private var automationHint = false
     /// Counts switch changes, so a late Automation answer cannot undo a newer one.
     @State private var automationRequest = 0
@@ -297,6 +298,20 @@ struct SettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(12)
+            BBDivider(inset: 12)
+            SettingsRow(
+                label: "Background",
+                description: pickerBackground == .glass
+                    ? "Dark and see-through: the wallpaper and windows behind show through."
+                    : "Follows light or dark mode.",
+                trailing: {
+                    Picker("Background", selection: $pickerBackground) {
+                        ForEach(PickerBackground.allCases) { Text($0.label).tag($0) }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .fixedSize()
+                })
         }
     }
 

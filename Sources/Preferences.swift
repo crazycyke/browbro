@@ -76,6 +76,33 @@ enum PickerStyle: String, CaseIterable, Identifiable {
     }
 }
 
+/// What's behind the picker's targets.
+enum PickerBackground: String, CaseIterable, Identifiable {
+    /// The system popover material: light or dark with the system appearance.
+    case standard
+    /// A dark, see-through blur (the HUD material) that lets the wallpaper
+    /// and windows behind tint it. Always dark, so text is light.
+    case glass
+
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .standard: "Standard"
+        case .glass: "Glass"
+        }
+    }
+    var material: NSVisualEffectView.Material {
+        switch self {
+        case .standard: .popover
+        case .glass: .hudWindow
+        }
+    }
+    /// Glass forces dark mode so the colours and text suit the dark blur.
+    var appearance: NSAppearance? {
+        self == .glass ? NSAppearance(named: .darkAqua) : nil
+    }
+}
+
 /// v1 preferences, backed by UserDefaults (Decision: UserDefaults for prefs).
 enum Preferences {
     static let rememberLastKey = "rememberLastTarget"
@@ -99,6 +126,10 @@ enum Preferences {
     static let openInCurrentSpaceKey = "openInCurrentSpace"
     static let currentDisplayOnlyKey = "currentDisplayOnly"
     static let pickerStyleKey = "pickerStyle"
+    static let pickerBackgroundKey = "pickerBackground"
+    static var pickerBackground: PickerBackground {
+        UserDefaults.standard.string(forKey: pickerBackgroundKey).flatMap(PickerBackground.init) ?? .standard
+    }
 
     static var pickerStyle: PickerStyle {
         UserDefaults.standard.string(forKey: pickerStyleKey).flatMap(PickerStyle.init) ?? .list

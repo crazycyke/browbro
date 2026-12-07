@@ -176,6 +176,7 @@ final class PickerController {
             defer: false
         )
         panel.contentView = hosting
+        panel.appearance = Preferences.pickerBackground.appearance
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true

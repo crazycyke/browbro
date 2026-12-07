@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one Chrome profile per client, are easy to tell apart. In the ring the icons sit near the
   rim so their names stay clear of the link in the middle. Settings shows a small preview
   of each style to choose from.
+- **Picker background** (Settings → Picker → Background): **Standard** follows light or
+  dark mode; **Glass** is a dark, see-through blur that lets the wallpaper show through.
 - **Settings and shortcuts from the picker.** The picker header has ⚙ (also ⌘,) to open
   Settings and **?** (also the ? key) for a card listing the picker's keys.
 - **⌘-click a browser in the picker** to open the link there and always open that site
