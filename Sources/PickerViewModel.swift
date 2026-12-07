@@ -17,7 +17,8 @@ struct SourceApp {
 ///   ↑ / ↓   move the highlight (clamped at the ends)
 ///   badge   open that target immediately
 ///   A–Z     jump to the first target starting with that letter
-///   Enter   open the highlighted target
+///   Enter   open the highlighted target (with ⇧, or ⌥ if ⇧ is the trigger
+///           key: open it in the background; same for keys and clicks)
 ///   ⌘C     copy the URL
 ///   Esc     cancel — the link does not open
 @MainActor
@@ -30,7 +31,9 @@ final class PickerViewModel {
     private(set) var copied = false
     private var copiedGeneration = 0
 
-    var onCommit: ((LaunchTarget) -> Void)?
+    /// The chosen target, and whether to open it in the background (the
+    /// browser doesn't come to the front).
+    var onCommit: ((LaunchTarget, Bool) -> Void)?
     var onCancel: (() -> Void)?
 
     init(url: URL, targets: [LaunchTarget], source: SourceApp? = nil, initialSelection: Int = 0) {
@@ -48,13 +51,18 @@ final class PickerViewModel {
     func moveDown() { select(selectedIndex + 1) }
     func moveUp() { select(selectedIndex - 1) }
 
-    func commitSelected() {
-        commit(at: selectedIndex)
+    func commitSelected(inBackground: Bool = false) {
+        commit(at: selectedIndex, inBackground: inBackground)
     }
 
-    func commit(at index: Int) {
+    func commit(at index: Int, inBackground: Bool = false) {
         guard targets.indices.contains(index) else { return }
-        onCommit?(targets[index])
+        onCommit?(targets[index], inBackground)
+    }
+
+    /// Whether the background key is held in `flags` (see `TriggerModifier.backgroundFlag`).
+    static func wantsBackground(_ flags: NSEvent.ModifierFlags) -> Bool {
+        flags.contains(Preferences.triggerModifier.backgroundFlag)
     }
 
     func copyURL() {
@@ -73,7 +81,7 @@ final class PickerViewModel {
     func handleKeyDown(_ event: NSEvent) -> Bool {
         switch event.keyCode {
         case 53: onCancel?(); return true            // esc
-        case 36, 76: commitSelected(); return true   // return / enter
+        case 36, 76: commitSelected(inBackground: Self.wantsBackground(event.modifierFlags)); return true   // return / enter
         case 125: moveDown(); return true            // down arrow
         case 126: moveUp(); return true              // up arrow
         default:
@@ -92,14 +100,16 @@ final class PickerViewModel {
         // The digit opens whichever target shows it as its key (custom or
         // position-based).
         if let n = Self.digit(forKeyCode: event.keyCode) {
-            if let index = quickKeyIndex(String(n)) { commit(at: index) }
+            if let index = quickKeyIndex(String(n)) {
+                commit(at: index, inBackground: Self.wantsBackground(event.modifierFlags))
+            }
             return true
         }
         guard !event.modifierFlags.contains(.command),
               let chars = chars, chars.count == 1
         else { return false }
         if let index = quickKeyIndex(chars) {          // custom picker key
-            commit(at: index)
+            commit(at: index, inBackground: Self.wantsBackground(event.modifierFlags))
             return true
         }
         if chars.first?.isLetter == true {             // first-letter jump

@@ -38,7 +38,10 @@ struct PickerView: View {
                     quickKey: Preferences.quickKey(for: target.id, at: index),
                     selected: index == model.selectedIndex,
                     onHoverSelect: { model.select(index) },
-                    onTap: { model.commit(at: index) }
+                    onTap: {
+                        model.commit(at: index,
+                                     inBackground: PickerViewModel.wantsBackground(NSEvent.modifierFlags))
+                    }
                 )
                 .id(index)
             }
