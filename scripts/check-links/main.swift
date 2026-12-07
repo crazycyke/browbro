@@ -54,6 +54,8 @@ check("unwraps Google /url", pipe("https://www.google.com/url?q=https://example.
 check("unwraps Outlook Safe Links", pipe("https://eur01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fexample.com%2Fdoc&data=abc"), "https://example.com/doc")
 check("unwraps Facebook l.php", pipe("https://l.facebook.com/l.php?u=https%3A%2F%2Fexample.com%2F&h=AT0"), "https://example.com/")
 check("unwraps Proofpoint v3", pipe("https://urldefense.com/v3/__https://example.com/p__;!!abc$"), "https://example.com/p")
+check("unwraps google.co.uk /url", pipe("https://www.google.co.uk/url?q=https://example.com/b"), "https://example.com/b")
+check("leaves a lookalike google domain alone", pipe("https://google.com.evil.example/url?q=https://example.com/c"), "https://google.com.evil.example/url?q=https://example.com/c")
 check("unwraps nested wrappers", pipe("https://eur01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fwww.google.com%2Furl%3Fq%3Dhttps%3A%2F%2Fexample.com%2Fz"), "https://example.com/z")
 check("ignores a wrapper with a non-web target", pipe("https://www.google.com/url?q=javascript:alert(1)"), "https://www.google.com/url?q=javascript:alert(1)")
 var noUnwrap = LinkPipeline.Options(); noUnwrap.unwrapRedirects = false

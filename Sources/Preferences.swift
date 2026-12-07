@@ -167,12 +167,18 @@ enum Preferences {
         set { UserDefaults.standard.set(newValue, forKey: targetQuickKeysKey) }
     }
 
-    static func quickKey(for targetID: String, at index: Int) -> String? {
+    /// - Parameter listed: The target ids in the list being shown. A custom key
+    ///   only takes a position's digit away when its target is in that list,
+    ///   so a hidden target's key doesn't leave a dead digit.
+    static func quickKey(for targetID: String, at index: Int, among listed: [String]? = nil) -> String? {
         let keys = targetQuickKeys
         if let key = keys[targetID], !key.isEmpty { return key }
         let candidate = index < 9 ? String(index + 1) : nil
         guard let candidate else { return nil }
-        if keys.values.contains(where: { $0.caseInsensitiveCompare(candidate) == .orderedSame }) {
+        let shown = listed.map(Set.init)
+        if keys.contains(where: { id, key in
+            (shown?.contains(id) ?? true) && key.caseInsensitiveCompare(candidate) == .orderedSame
+        }) {
             return nil
         }
         return candidate

@@ -129,7 +129,7 @@ enum RedirectUnwrapper {
         }
 
         // Google search results and Gmail: google.<tld>/url?q=…
-        if host.hasPrefix("google.") || host.hasPrefix("www.google."), path == "/url" {
+        if isGoogleHost(host), path == "/url" {
             return param("q", "url")
         }
         // Outlook / Microsoft Defender Safe Links
@@ -163,5 +163,16 @@ enum RedirectUnwrapper {
     private static func isWeb(_ url: URL) -> Bool {
         guard let scheme = url.scheme?.lowercased() else { return false }
         return (scheme == "http" || scheme == "https") && url.host != nil
+    }
+
+    /// `google.com`, `www.google.co.uk`, `google.com.au`: Google's own
+    /// domains only, not a lookalike such as `google.com.evil.example`.
+    static func isGoogleHost(_ host: String) -> Bool {
+        var labels = host.split(separator: ".")
+        if labels.first == "www" { labels.removeFirst() }
+        guard labels.first == "google" else { return false }
+        let suffix = labels.dropFirst()
+        return (1...2).contains(suffix.count)
+            && suffix.allSatisfy { (2...3).contains($0.count) && $0.allSatisfy(\.isLetter) }
     }
 }

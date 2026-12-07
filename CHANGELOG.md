@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Picker keys:** a custom key given to a hidden browser no longer leaves a number key
+  that does nothing.
+- **Redirect unwrapping** only trusts Google's own domains, not lookalikes such as
+  `google.com.evil.example`.
+- **Rules that match only on the source app** apply to web links, never to local files.
+- **⌘Q and ⌘,** are ignored while the picker is open, so a waiting link isn't lost.
+- **Test a link** no longer gets stuck on "Expanding short link…" while you type.
+- **Short-link expansion** keeps the furthest link it reached, and the window-placement
+  fallback runs on the main thread.
+
 ## [0.3.0] - 2026-12-07
 
 ### Added

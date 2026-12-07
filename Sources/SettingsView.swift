@@ -1781,6 +1781,7 @@ private struct LinkTester: View {
 
     private func expandIfNeeded() async {
         expanded = nil
+        expanding = false
         guard Preferences.expandShortLinks, let url = parsed else { return }
         let first = LinkPipeline.transform(url, options: .current).url
         guard ShortLinkResolver.isShortLink(first) else { return }
@@ -1789,8 +1790,8 @@ private struct LinkTester: View {
         guard !Task.isCancelled else { return }
         expanding = true
         let result = await ShortLinkResolver.resolve(first)
+        expanding = false
         guard !Task.isCancelled else { return }
         expanded = result
-        expanding = false
     }
 }

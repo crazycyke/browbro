@@ -123,8 +123,9 @@ final class PickerViewModel {
 
     /// The target whose picker key (custom or position-based) is `key`.
     private func quickKeyIndex(_ key: String) -> Int? {
-        targets.indices.first {
-            Preferences.quickKey(for: targets[$0].id, at: $0)?.lowercased() == key.lowercased()
+        let ids = targets.map(\.id)
+        return targets.indices.first {
+            Preferences.quickKey(for: targets[$0].id, at: $0, among: ids)?.lowercased() == key.lowercased()
         }
     }
 

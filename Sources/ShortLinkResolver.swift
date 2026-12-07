@@ -80,7 +80,7 @@ private final class RedirectTracker: NSObject, URLSessionTaskDelegate, @unchecke
         let next = request.url
         let keepGoing: Bool = lock.withLock {
             count += 1
-            _lastURL = next
+            if let next { _lastURL = next }   // keep the last good hop
             return count < maxRedirects && next.map(ShortLinkResolver.isShortLink) == true
         }
         completionHandler(keepGoing ? request : nil)

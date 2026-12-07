@@ -22,6 +22,9 @@ final class PickerPanel: NSPanel {
     /// still-active source app (this panel is non-activating).
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if onKeyDown?(event) == true { return true }
+        // Swallow every other ⌘ shortcut too: ⌘Q or ⌘, must not reach
+        // BrowBro's own menu while a link is waiting for a choice.
+        if event.modifierFlags.contains(.command) { return true }
         return super.performKeyEquivalent(with: event)
     }
 }
@@ -83,7 +86,10 @@ final class PickerController {
 
         // A matching Rule always wins: skip the picker and open the chosen target.
         // If the saved target vanished, fall through so the user can still pick.
-        if !forcePicker, let rule = RuleStore.shared.match(url, sourceBundleID: source?.bundleID) {
+        // Web links only: a local file must never reach an app through a
+        // rule that matches on the source app alone.
+        let isWeb = ["http", "https"].contains(url.scheme?.lowercased() ?? "")
+        if !forcePicker, isWeb, let rule = RuleStore.shared.match(url, sourceBundleID: source?.bundleID) {
             if let target = catalog.all.first(where: { $0.id == rule.targetID })
                 ?? LaunchTarget.installedApp(forTargetID: rule.targetID) {
                 pickerLog.info("rule match \(rule.pattern, privacy: .public) from \(rule.sourceBundleID ?? "any app", privacy: .public) → \(target.name, privacy: .public)")
