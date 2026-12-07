@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fork's latest release. If there's a newer one, the menu-bar icon gets a dot, the menu
   shows **Update available**, and Settings → General → Updates links to the release
   page. Nothing is downloaded. Turn it off with "Check for new versions".
+- **Version history** in Settings → About opens the release notes on GitHub.
+- **Screenshots in the README.**
 
 ### Fixed
 
