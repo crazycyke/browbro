@@ -36,6 +36,7 @@ struct SettingsView: View {
     @AppStorage(Preferences.openInCurrentSpaceKey) private var openInCurrentSpace = true
     @AppStorage(Preferences.currentDisplayOnlyKey) private var currentDisplayOnly = false
     @AppStorage(Preferences.pickerStyleKey) private var pickerStyle: PickerStyle = .list
+    @AppStorage(Preferences.pickerBackgroundKey) private var pickerBackground: PickerBackground = .standard
     @State private var automationHint = false
     /// Counts switch changes, so a late Automation answer cannot undo a newer one.
     @State private var automationRequest = 0
@@ -297,6 +298,20 @@ struct SettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(12)
+            BBDivider(inset: 12)
+            SettingsRow(
+                label: "Background",
+                description: pickerBackground == .glass
+                    ? "Dark and see-through: the wallpaper and windows behind show through."
+                    : "Follows light or dark mode.",
+                trailing: {
+                    Picker("Background", selection: $pickerBackground) {
+                        ForEach(PickerBackground.allCases) { Text($0.label).tag($0) }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .fixedSize()
+                })
         }
     }
 
@@ -1417,7 +1432,7 @@ private struct CatalogRow: View {
     @ViewBuilder private var leading: some View {
         Group {
             if case .chromeProfile = target.kind {
-                ProfileSwatch(name: target.name, colorARGB: target.colorARGB, size: 22)
+                ProfileSwatch(name: target.name, colorARGB: target.colorARGB, size: 22, pictureURL: target.pictureURL)
             } else {
                 AppIconChip(appURL: target.appURL, size: 22)
             }
@@ -1477,7 +1492,7 @@ private struct PrivateOptInRow: View {
 
     @ViewBuilder private var leading: some View {
         if case .chromeProfile = base.kind {
-            ProfileSwatch(name: base.name, colorARGB: base.colorARGB, size: 22)
+            ProfileSwatch(name: base.name, colorARGB: base.colorARGB, size: 22, pictureURL: base.pictureURL)
         } else {
             AppIconChip(appURL: base.appURL, size: 22)
         }

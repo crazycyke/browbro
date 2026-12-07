@@ -309,11 +309,27 @@ struct ProfileSwatch: View {
     let name: String
     let colorARGB: Int?
     var size: CGFloat = 26
+    /// The account picture; falls back to the colour and initial without one.
+    var pictureURL: URL? = nil
 
     var body: some View {
-        let fill = color
+        if let image = pictureURL.flatMap(ProfilePictures.image(at:)) {
+            Image(nsImage: image)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fill)
+                .frame(width: size, height: size)
+                .clipShape(Circle())
+                .overlay(Circle().strokeBorder(.black.opacity(0.18), lineWidth: BB.hairline))
+                .accessibilityLabel("\(name) profile")
+        } else {
+            swatch
+        }
+    }
+
+    private var swatch: some View {
         Circle()
-            .fill(fill)
+            .fill(color)
             .frame(width: size, height: size)
             .overlay(Circle().strokeBorder(.black.opacity(0.18), lineWidth: BB.hairline))
             .overlay(
@@ -341,6 +357,24 @@ struct ProfileSwatch: View {
         let r = Double((argb >> 16) & 0xFF), g = Double((argb >> 8) & 0xFF), b = Double(argb & 0xFF)
         let luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255
         return luminance > 0.6 ? .black.opacity(0.82) : .white
+    }
+}
+
+/// Profile pictures, loaded once per file and size-capped.
+@MainActor
+enum ProfilePictures {
+    private static var cache: [URL: NSImage] = [:]
+    private static var missing: Set<URL> = []
+
+    static func image(at url: URL) -> NSImage? {
+        if let hit = cache[url] { return hit }
+        if missing.contains(url) { return nil }
+        // Chrome writes small PNGs; refuse anything unexpectedly large.
+        guard let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size < 2_000_000,
+              let image = NSImage(contentsOf: url), image.isValid
+        else { missing.insert(url); return nil }
+        cache[url] = image
+        return image
     }
 }
 

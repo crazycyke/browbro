@@ -6,6 +6,9 @@ struct ChromeProfile: Identifiable, Hashable {
     let name: String         // display name: "acaso"
     let email: String?       // user_name, e.g. "tiago.moraes@aca.so"
     let colorARGB: Int?      // profile_highlight_color, for the avatar swatch
+    /// The account picture Chrome saved for a signed-in profile
+    /// (`<profile>/Google Profile Picture.png`), if the file is there.
+    var pictureURL: URL? = nil
     var id: String { directory }
 }
 
@@ -69,6 +72,7 @@ enum ChromeProfiles {
             let cache = profile["info_cache"] as? [String: Any]
         else { return [] }
 
+        let dataFolder = localStateURL.deletingLastPathComponent()
         let profiles: [ChromeProfile] = cache.compactMap { dir, raw in
             guard let info = raw as? [String: Any] else { return nil }
             let email = (info["user_name"] as? String).flatMap { $0.isEmpty ? nil : $0 }
@@ -78,10 +82,22 @@ enum ChromeProfiles {
                 directory: dir,
                 name: (info["name"] as? String) ?? dir,
                 email: email,
-                colorARGB: color
+                colorARGB: color,
+                pictureURL: picture(info, directory: dir, in: dataFolder)
             )
         }
         return profiles.sorted(by: order)
+    }
+
+    /// The saved account picture, only as a plain file name inside the
+    /// profile's own folder (never a path that leads elsewhere).
+    private static func picture(_ info: [String: Any], directory: String, in dataFolder: URL) -> URL? {
+        guard let file = info["gaia_picture_file_name"] as? String, !file.isEmpty,
+              !file.contains("/"), !directory.contains("/"), file != "..", directory != ".."
+        else { return nil }
+        let url = dataFolder.appendingPathComponent(directory, isDirectory: true)
+            .appendingPathComponent(file)
+        return FileManager.default.isReadableFile(atPath: url.path) ? url : nil
     }
 
     /// "Default" first, then "Profile N" numerically, then anything else by name.

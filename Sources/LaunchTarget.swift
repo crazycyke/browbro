@@ -16,6 +16,7 @@ struct LaunchTarget: Identifiable, Hashable {
     let kind: Kind
     let colorARGB: Int?       // Chrome profile highlight color, else nil
     var privateFlag: String? = nil  // launch argument for a Private Window variant, else nil
+    var pictureURL: URL? = nil      // Chrome profile's account picture, if saved
 
     var isPrivate: Bool { privateFlag != nil }
 }

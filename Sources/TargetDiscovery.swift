@@ -33,7 +33,8 @@ enum TargetDiscovery {
                 // "chrome:<dir>" keeps the saved Chrome ids valid.
                 LaunchTarget(id: "\(browser.label.lowercased()):\(p.directory)", name: p.name,
                              subtitle: browser.subtitle(for: p), appURL: app, bundleID: browser.bundleID,
-                             kind: .chromeProfile(directory: p.directory), colorARGB: p.colorARGB)
+                             kind: .chromeProfile(directory: p.directory), colorARGB: p.colorARGB,
+                             pictureURL: p.pictureURL)
             }
         }
     }
@@ -55,7 +56,8 @@ enum TargetDiscovery {
                                 bundleID: base.bundleID,
                                 kind: base.kind,
                                 colorARGB: base.colorARGB,
-                                privateFlag: capability.flag)
+                                privateFlag: capability.flag,
+                                pictureURL: base.pictureURL)
         }
     }
 

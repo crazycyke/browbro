@@ -46,11 +46,11 @@ struct PickerView: View {
         }
         .padding(BB.padPopover)
         .frame(width: width)
-        .background(VisualEffectView(material: .popover))
+        .background(PickerBackdrop())
         .clipShape(RoundedRectangle(cornerRadius: BB.radiusLG, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: BB.radiusLG, style: .continuous)
-                .strokeBorder(BB.popoverRing, lineWidth: BB.hairline))
+                .strokeBorder(PickerBackdrop.rim, lineWidth: BB.hairline))
     }
 
     /// One line of up to `RowStrip.maxColumns` tiles; never narrower than the header needs.
@@ -92,11 +92,27 @@ struct PickerView: View {
 struct TargetGlyph: View {
     let target: LaunchTarget
     var size: CGFloat = 26
+    /// Row and Ring: a profile shows as its browser's icon with the profile's
+    /// picture (or colour and initial) as a badge on the lower-left corner,
+    /// so you can see both which browser and whose account.
+    var badged = false
 
     var body: some View {
         Group {
             if case .chromeProfile = target.kind {
-                ProfileSwatch(name: target.name, colorARGB: target.colorARGB, size: size)
+                if badged {
+                    AppIconChip(appURL: target.appURL, size: size)
+                        .overlay(alignment: .bottomLeading) {
+                            ProfileSwatch(name: target.name, colorARGB: target.colorARGB,
+                                          size: size * 0.56, pictureURL: target.pictureURL)
+                                .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: 1.5))
+                                .shadow(color: .black.opacity(0.25), radius: 1.5, y: 0.5)
+                                .offset(x: -size * 0.14, y: size * 0.02)
+                        }
+                } else {
+                    ProfileSwatch(name: target.name, colorARGB: target.colorARGB, size: size,
+                                  pictureURL: target.pictureURL)
+                }
             } else {
                 AppIconChip(appURL: target.appURL, size: size)
             }
@@ -144,7 +160,7 @@ struct RowStrip: View {
     private func tile(_ target: LaunchTarget, index: Int) -> some View {
         let selected = index == model.selectedIndex
         return VStack(spacing: 4) {
-            TargetGlyph(target: target, size: 36)
+            TargetGlyph(target: target, size: 44, badged: true)
                 .overlay(alignment: .topTrailing) {
                     if let key = model.quickKey(at: index) {
                         KeyCap(text: key, onAccent: selected)
@@ -160,7 +176,7 @@ struct RowStrip: View {
                 .frame(height: 28, alignment: .top)
         }
         .padding(.top, 8)
-        .frame(width: Self.tileWidth - 6, height: 84)
+        .frame(width: Self.tileWidth - 6, height: 92)
         .background(selected ? BB.accentFill : .clear,
                     in: RoundedRectangle(cornerRadius: BB.radiusSM, style: .continuous))
         .frame(width: Self.tileWidth)
@@ -216,10 +232,10 @@ struct RingPicker: View {
             PickerHelpCard()
                 .padding(BB.padPopover)
                 .frame(width: 340)
-                .background(VisualEffectView(material: .popover))
+                .background(PickerBackdrop())
                 .clipShape(RoundedRectangle(cornerRadius: BB.radiusLG, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: BB.radiusLG, style: .continuous)
-                    .strokeBorder(BB.popoverRing, lineWidth: BB.hairline))
+                    .strokeBorder(PickerBackdrop.rim, lineWidth: BB.hairline))
         } else {
             ring
         }
@@ -229,9 +245,9 @@ struct RingPicker: View {
         ZStack {
             Circle()
                 .fill(.clear)
-                .background(VisualEffectView(material: .popover))
+                .background(PickerBackdrop())
                 .clipShape(Circle())
-                .overlay(Circle().strokeBorder(BB.popoverRing, lineWidth: BB.hairline))
+                .overlay(Circle().strokeBorder(PickerBackdrop.rim, lineWidth: BB.hairline))
 
             ForEach(Array(model.targets.enumerated()), id: \.element.id) { index, target in
                 tile(target, index: index)
@@ -253,7 +269,7 @@ struct RingPicker: View {
     private func tile(_ target: LaunchTarget, index: Int) -> some View {
         let selected = index == model.selectedIndex
         return VStack(spacing: 3) {
-            TargetGlyph(target: target, size: 34)
+            TargetGlyph(target: target, size: 38, badged: true)
                 .padding(8)
                 .background(selected ? BB.accentFill : BB.fillQuiet, in: Circle())
                 .overlay(alignment: .topTrailing) {
@@ -274,7 +290,7 @@ struct RingPicker: View {
                 .frame(width: 90, height: 28, alignment: .top)
         }
         // Centre the icon (not icon + name) on the ring: the stack is
-        // 50 (icon) + 3 + 28 (name) tall, so the icon sits 15.5pt above its middle.
+        // 54 (icon) + 3 + 28 (name) tall, so the icon sits 15.5pt above its middle.
         .offset(y: 15.5)
         .contentShape(Rectangle())
         .onTapGesture { model.click(at: index) }
@@ -526,4 +542,32 @@ struct TargetRowView: View {
     }
 
     private var leading: some View { TargetGlyph(target: target) }
+}
+
+/// The picker's backdrop: the system popover blur (Standard), or for Glass the
+/// HUD blur under a dark tint. The HUD blur alone turns mid-grey over a white
+/// window, where the dark-mode secondary text (light grey) disappears; the
+/// tint keeps it dark over anything while the colours behind still show.
+struct PickerBackdrop: View {
+    private let background = Preferences.pickerBackground
+
+    /// The outline: a brighter edge for Glass, like light catching it.
+    static var rim: Color {
+        Preferences.pickerBackground == .glass ? .white.opacity(0.22) : BB.popoverRing
+    }
+
+    var body: some View {
+        ZStack {
+            VisualEffectView(material: background.material)
+            if background == .glass {
+                // A touch lighter at the top than the bottom, with a faint
+                // white sheen along the top edge, so it reads as glass
+                // rather than flat grey.
+                LinearGradient(colors: [.black.opacity(0.44), .black.opacity(0.54)],
+                               startPoint: .top, endPoint: .bottom)
+                LinearGradient(colors: [.white.opacity(0.10), .white.opacity(0)],
+                               startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.35))
+            }
+        }
+    }
 }
