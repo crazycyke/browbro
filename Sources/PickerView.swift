@@ -9,7 +9,8 @@ struct PickerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            UrlHeaderView(url: model.url, source: model.source)
+            UrlHeaderView(url: model.url, source: model.source,
+                          copied: model.copied, onCopy: { model.copyURL() })
             BBDivider(inset: 6)
                 .padding(.vertical, 2)
             targetList
@@ -34,10 +35,13 @@ struct PickerView: View {
             ForEach(Array(model.targets.enumerated()), id: \.element.id) { index, target in
                 TargetRowView(
                     target: target,
-                    quickKey: index < 9 ? String(index + 1) : nil,
+                    quickKey: Preferences.quickKey(for: target.id, at: index),
                     selected: index == model.selectedIndex,
                     onHoverSelect: { model.select(index) },
-                    onTap: { model.commit(at: index) }
+                    onTap: {
+                        model.commit(at: index,
+                                     inBackground: PickerViewModel.wantsBackground(NSEvent.modifierFlags))
+                    }
                 )
                 .id(index)
             }
@@ -62,37 +66,43 @@ struct PickerView: View {
 struct UrlHeaderView: View {
     let url: URL
     let source: SourceApp?
+    var copied = false
+    var onCopy: (() -> Void)? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            urlLine
-                .lineLimit(1)
-                .truncationMode(.tail)
-            if let source {
-                HStack(spacing: 4) {
-                    if let icon = source.icon {
-                        Image(nsImage: icon)
-                            .resizable()
-                            .interpolation(.high)
-                            .frame(width: 14, height: 14)
+        HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                urlLine
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                if let source {
+                    HStack(spacing: 4) {
+                        if let icon = source.icon {
+                            Image(nsImage: icon)
+                                .resizable()
+                                .interpolation(.high)
+                                .frame(width: 14, height: 14)
+                        }
+                        Text("from \(source.name)")
+                            .font(BBFont.caption)
+                            .foregroundStyle(BB.textSecondary)
                     }
-                    Text("from \(source.name)")
-                        .font(BBFont.caption)
-                        .foregroundStyle(BB.textSecondary)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture { onCopy?() }
+            .help(copied ? "Copied" : "Copy \(url.absoluteString)")
+
+            CopyURLButton(copied: copied, action: { onCopy?() })
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .help(url.absoluteString)
     }
 
     private var urlLine: Text {
-        let host = url.host ?? url.absoluteString
-        var tail = url.path == "/" ? "" : url.path
-        if let query = url.query { tail += "?" + query }
-        if let fragment = url.fragment { tail += "#" + fragment }
+        let (host, tail) = Self.headerParts(for: url)
         return Text(host)
             .font(BBFont.url)
             .fontWeight(.semibold)
@@ -100,6 +110,20 @@ struct UrlHeaderView: View {
         + Text(tail)
             .font(BBFont.url)
             .foregroundStyle(BB.textTertiary)
+    }
+
+    /// The header's two runs: the authority, emphasized — host plus any port
+    /// (localhost:3000 and localhost:5173 are different apps), IPv6 literals
+    /// back in brackets — and the muted rest. User info is never shown. A URL
+    /// with no host (file:) is shown whole, once.
+    nonisolated static func headerParts(for url: URL) -> (host: String, tail: String) {
+        guard let host = url.host, !host.isEmpty else { return (url.absoluteString, "") }
+        var authority = host.contains(":") ? "[\(host)]" : host
+        if let port = url.port { authority += ":\(port)" }
+        var tail = url.path == "/" ? "" : url.path
+        if let query = url.query { tail += "?" + query }
+        if let fragment = url.fragment { tail += "#" + fragment }
+        return (authority, tail)
     }
 }
 
@@ -144,8 +168,22 @@ struct TargetRowView: View {
             if inside { onHoverSelect() }
             (inside ? NSCursor.pointingHand : NSCursor.arrow).set()
         }
+        // One VoiceOver element per row that acts like the button it looks
+        // like; a tap gesture alone is invisible to assistive tech.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityName)
+        .accessibilityHint(quickKey.map { "Opens the link. Shortcut: \($0)" } ?? "Opens the link.")
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { onTap() }
         // Selection follows the keyboard/pointer in ~70ms.
         .animation(BBMotion.easeOut(BBMotion.instant), value: selected)
+    }
+
+    /// "Work Incognito, private window, me@example.com"
+    private var accessibilityName: String {
+        [target.name, target.isPrivate ? "private window" : nil, target.subtitle]
+            .compactMap { $0 }
+            .joined(separator: ", ")
     }
 
     @ViewBuilder private var leading: some View {

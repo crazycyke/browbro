@@ -9,13 +9,14 @@ struct OnboardingView: View {
 
     @State private var isDefault = DefaultBrowser.isBrowBro
     @State private var working = false
+    @State private var defaultError: String?
 
     /// The browser being replaced (captured prior default, or the live one).
     private var currentDefault: (name: String, appURL: URL)? {
         if let prior = DefaultBrowser.priorDefaultApp() { return prior }
         guard
             let url = DefaultBrowser.currentURL(),
-            Bundle(url: url)?.bundleIdentifier != Bundle.main.bundleIdentifier
+            !DefaultBrowser.isBrowBro(bundleID: Bundle(url: url)?.bundleIdentifier)
         else { return nil }
         let name = FileManager.default.displayName(atPath: url.path)
             .replacingOccurrences(of: ".app", with: "")
@@ -38,12 +39,15 @@ struct OnboardingView: View {
                 .multilineTextAlignment(.center)
                 .lineSpacing(3)
                 .frame(maxWidth: 320)
+                .fixedSize(horizontal: false, vertical: true)
 
             if let current = currentDefault {
                 HStack(spacing: 8) {
                     AppIconChip(appURL: current.appURL, size: 30)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Currently: \(current.name)")
+                        // Once BrowBro holds the default, this browser is the
+                        // one it replaced — "Currently" would be untrue.
+                        Text("\(isDefault ? "Previously" : "Currently"): \(current.name)")
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(BB.textPrimary)
                         Text("We'll keep it as a target — restore it as default anytime.")
@@ -84,12 +88,22 @@ struct OnboardingView: View {
                         Task {
                             working = true
                             defer { working = false }
-                            try? await DefaultBrowser.setAsDefault()
+                            defaultError = await DefaultBrowser.setAsDefaultReportingFailure()
                             isDefault = DefaultBrowser.isBrowBro
                         }
                     }
                     .buttonStyle(BBButtonStyle(variant: .primary, size: .lg, fullWidth: true))
                     .disabled(working)
+
+                    if let defaultError {
+                        Text(defaultError)
+                            .font(BBFont.rowSub)
+                            .foregroundStyle(BB.warning)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button("Open System Settings…") { DefaultBrowser.openSystemSettings() }
+                            .buttonStyle(BBButtonStyle(variant: .ghost, size: .md, fullWidth: true))
+                    }
 
                     Button("Maybe later") { onClose() }
                         .buttonStyle(BBButtonStyle(variant: .ghost, size: .md, fullWidth: true))
@@ -100,6 +114,10 @@ struct OnboardingView: View {
         .padding(20)
         .frame(width: 420)
         .background(BB.surfaceRaised)
+        .onAppear {
+            DefaultBrowser.capturePriorDefault()
+            isDefault = DefaultBrowser.isBrowBro
+        }
     }
 }
 

@@ -1,4 +1,7 @@
 import AppKit
+import os
+
+private let linkLog = Logger(subsystem: "cloud.tiagomoraes.browbro", category: "links")
 
 // Four-char codes for the "GetURL" Apple Event. Defined inline so we don't have
 // to import the deprecated Carbon framework just for three constants.
@@ -13,6 +16,14 @@ private let kGetURLDirectObject = AEKeyword(0x2D2D_2D2D)
 final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillFinishLaunching(_ notification: Notification) {
+        // Re-establish sandbox access to each browser's profile folder from the
+        // persisted security-scoped bookmarks (no-op until the user has granted
+        // it, and no-op outside the sandbox where TCC + the real-home path work).
+        // This has to happen *here*, not in didFinishLaunching: on a cold launch
+        // by a clicked link, the GetURL event is dispatched between the two, and
+        // the first picker would otherwise list no browser profiles.
+        ChromeAccess.restorePersistedAccess()
+
         // Register early so a link that *launched* us is still delivered.
         NSAppleEventManager.shared().setEventHandler(
             self,
@@ -33,15 +44,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Whatever holds the default right now is "the previous browser" if the
+        // user hands the default to BrowBro later — even from System Settings.
+        DefaultBrowser.capturePriorDefault()
+
+        #if SPARKLE
         // Start Sparkle so scheduled update checks run in the background (the
         // Settings toggle and menu item drive on-demand checks). Referencing the
-        // singleton is what constructs and starts the updater.
+        // singleton is what constructs and starts the updater. The Mac App Store
+        // build does not ship Sparkle (guideline 2.4.5(vii)).
         _ = UpdaterController.shared
+        #endif
 
         // Guided first run: transparent, reversible default-browser takeover.
         if !Preferences.hasCompletedOnboarding {
             OnboardingController.shared.show()
         }
+        #if !APPSTORE
+        // Keep settings in step with a cloud-synced folder, if one is chosen.
+        SettingsSync.shared.start()
+        #endif
         // Dev affordance: open a surface at launch for quick visual checks,
         // e.g. `BROWBRO_SHOW=settings ./BrowBro`.
         switch ProcessInfo.processInfo.environment["BROWBRO_SHOW"] {
@@ -65,30 +87,86 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let string = event.paramDescriptor(forKeyword: kGetURLDirectObject)?.stringValue,
             let url = URL(string: string)
         else { return }
-        handle(url)
+        // The sender's process id rides along on the event: the app the link
+        // was clicked in. Zero, or a process that has already quit (`open`
+        // in a terminal), leaves it unknown.
+        let pid = event.attributeDescriptor(forKeyword: keySenderPIDAttr)?.int32Value ?? 0
+        handle(url, senderPID: pid)
     }
 
     // Belt-and-suspenders: the modern URL-delivery path.
     func application(_ application: NSApplication, open urls: [URL]) {
-        for url in urls { handle(url) }
+        for url in urls { handle(url, senderPID: 0) }
     }
 
-    private func handle(_ url: URL) {
+    /// The single entry point for every URL macOS hands us (GetURL event and
+    /// `application(_:open:)`). Anything that isn't http, https or file is
+    /// dropped here, before it can reach history, the picker or a browser's argv
+    /// (see `LinkPolicy`).
+    private func handle(_ received: URL, senderPID: pid_t) {
+        guard LinkPolicy.isRoutable(received) else {
+            linkLog.notice("dropped URL with unsupported scheme \(received.scheme ?? "none", privacy: .public): \(received.absoluteString, privacy: .private(mask: .hash))")
+            return
+        }
         // The activation raise has already happened by the time the URL event
         // arrives; put a background Settings window back where it was.
         SettingsWindowController.shared.restoreOrderAfterActivationRaise()
-        LinkStore.shared.receive(url)
-        // Best-effort source attribution: we're a background accessory, so the
-        // frontmost app when the link arrives is almost always its sender.
-        PickerController.shared.present(for: url, source: currentSourceApp())
+        // Read these now: expanding a short link takes a moment, and by then
+        // the trigger key may be released and another app in front.
+        let triggerHeld = Preferences.triggerModifier.isHeld
+        let source = sourceApp(senderPID: senderPID)
+
+        // Unwrap, rewrite and clean before anything sees the link, so history,
+        // rules, the picker and the browser all get the same URL.
+        let options = LinkPipeline.Options.current
+        let first = LinkPipeline.transform(received, options: options)
+        log(first)
+        guard Preferences.expandShortLinks, ShortLinkResolver.isShortLink(first.url) else {
+            route(first.url, source: source, triggerHeld: triggerHeld)
+            return
+        }
+        Task { @MainActor in
+            let expanded = await ShortLinkResolver.resolve(first.url)
+            if expanded == first.url {
+                linkLog.info("short link not expanded; using it as is")
+                self.route(first.url, source: source, triggerHeld: triggerHeld)
+                return
+            }
+            linkLog.info("expanded short link \(first.url.host ?? "", privacy: .public) → \(expanded.host ?? "", privacy: .public)")
+            // The destination may itself be wrapped or carry tracking.
+            let second = LinkPipeline.transform(expanded, options: options)
+            self.log(second)
+            self.route(second.url, source: source, triggerHeld: triggerHeld)
+        }
     }
 
-    private func currentSourceApp() -> SourceApp? {
+    private func log(_ result: LinkPipeline.Result) {
+        for step in result.steps {
+            linkLog.info("link: \(step, privacy: .public)")
+        }
+    }
+
+    private func route(_ url: URL, source: SourceApp?, triggerHeld: Bool) {
+        guard LinkPolicy.isRoutable(url) else { return }
+        LinkStore.shared.receive(url)
+        PickerController.shared.present(for: url, source: source, triggerHeld: triggerHeld)
+    }
+
+    /// The app the link came from: the event's sender when it is a real app,
+    /// else the frontmost app (we're a background accessory, so that is
+    /// almost always the sender too).
+    private func sourceApp(senderPID: pid_t) -> SourceApp? {
+        let sender = senderPID > 0 ? NSRunningApplication(processIdentifier: senderPID) : nil
+        let candidates = [sender, NSWorkspace.shared.frontmostApplication]
         guard
-            let app = NSWorkspace.shared.frontmostApplication,
-            app.bundleIdentifier != Bundle.main.bundleIdentifier,
+            let app = candidates.compactMap({ $0 }).first(where: {
+                $0.bundleIdentifier != nil
+                    && $0.bundleIdentifier != Bundle.main.bundleIdentifier
+                    && $0.activationPolicy == .regular
+            }),
             let name = app.localizedName
         else { return nil }
-        return SourceApp(name: name, icon: app.icon)
+        linkLog.info("source \(app.bundleIdentifier ?? "-", privacy: .public) (\(app == sender ? "event sender" : "frontmost", privacy: .public))")
+        return SourceApp(name: name, icon: app.icon, bundleID: app.bundleIdentifier)
     }
 }

@@ -4,14 +4,22 @@ import ServiceManagement
 
 /// A keyboard modifier the user can hold to summon the picker. Backed by its
 /// raw string so it persists cleanly in UserDefaults / `@AppStorage`.
+///
+/// ⌃ (Control) is deliberately absent: ⌃-click is a secondary click on macOS,
+/// so the source app shows a context menu and the link never reaches BrowBro.
+/// Versions up to 0.1.7 offered it; a saved `"control"` no longer decodes, and
+/// both readers (`Preferences.triggerModifier` and Settings' `@AppStorage`)
+/// fall back to the default, ⌥.
 enum TriggerModifier: String, CaseIterable {
-    case command, option, control, shift
+    case command, option, shift
+
+    /// What an unknown or retired saved value (e.g. `"control"`) reads as.
+    static let fallback: TriggerModifier = .option
 
     var flag: NSEvent.ModifierFlags {
         switch self {
         case .command: .command
         case .option: .option
-        case .control: .control
         case .shift: .shift
         }
     }
@@ -21,7 +29,6 @@ enum TriggerModifier: String, CaseIterable {
         switch self {
         case .command: "\u{2318}"   // ⌘
         case .option: "\u{2325}"    // ⌥
-        case .control: "\u{2303}"   // ⌃
         case .shift: "\u{21E7}"     // ⇧
         }
     }
@@ -30,10 +37,14 @@ enum TriggerModifier: String, CaseIterable {
         switch self {
         case .command: "Command"
         case .option: "Option"
-        case .control: "Control"
         case .shift: "Shift"
         }
     }
+
+    /// The key that opens a pick in the background: ⇧, or ⌥ when ⇧ is the
+    /// trigger key (it may still be held when the picker appears).
+    var backgroundFlag: NSEvent.ModifierFlags { self == .shift ? .option : .shift }
+    var backgroundSymbol: String { self == .shift ? "\u{2325}" : "\u{21E7}" }
 
     /// Whether this modifier is physically held *right now*. Read the instant a
     /// link arrives (moments after the click), so a still-held key is detected —
@@ -56,6 +67,42 @@ enum Preferences {
     static let defaultTargetKey = "defaultTargetID"
     static let privateWindowsEnabledKey = "privateWindowsEnabled"
     static let privateEnabledTargetsKey = "privateEnabledTargets"
+    static let rulesKey = "urlRules"
+    static let cleanLinksKey = "cleanLinks"
+    static let unwrapRedirectsKey = "unwrapRedirects"
+    static let upgradeToHTTPSKey = "upgradeToHTTPS"
+    static let expandShortLinksKey = "expandShortLinks"
+    static let rewriteRulesKey = "rewriteRules"
+    static let targetQuickKeysKey = "targetQuickKeys"
+    static let openInCurrentSpaceKey = "openInCurrentSpace"
+    static let currentDisplayOnlyKey = "currentDisplayOnly"
+
+    /// Remove tracking parameters (`utm_*`, `fbclid`, …) from incoming links.
+    /// On by default.
+    static var cleanLinks: Bool {
+        get { UserDefaults.standard.object(forKey: cleanLinksKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: cleanLinksKey) }
+    }
+
+    /// Open the link inside Google, Outlook Safe Links, Facebook… redirect
+    /// wrappers. Local only. On by default.
+    static var unwrapRedirects: Bool {
+        get { UserDefaults.standard.object(forKey: unwrapRedirectsKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: unwrapRedirectsKey) }
+    }
+
+    /// Turn `http://` links into `https://` (not local hosts or explicit ports).
+    static var upgradeToHTTPS: Bool {
+        get { UserDefaults.standard.bool(forKey: upgradeToHTTPSKey) }
+        set { UserDefaults.standard.set(newValue, forKey: upgradeToHTTPSKey) }
+    }
+
+    /// Follow known short links to their destination before routing. Contacts
+    /// the shortener, so off by default.
+    static var expandShortLinks: Bool {
+        get { UserDefaults.standard.bool(forKey: expandShortLinksKey) }
+        set { UserDefaults.standard.set(newValue, forKey: expandShortLinksKey) }
+    }
 
     /// Pre-highlight whatever you picked last time.
     static var rememberLast: Bool {
@@ -88,7 +135,7 @@ enum Preferences {
 
     /// The key held to summon the picker in modifier mode.
     static var triggerModifier: TriggerModifier {
-        get { TriggerModifier(rawValue: UserDefaults.standard.string(forKey: triggerModifierKey) ?? "") ?? .option }
+        get { TriggerModifier(rawValue: UserDefaults.standard.string(forKey: triggerModifierKey) ?? "") ?? .fallback }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: triggerModifierKey) }
     }
 
@@ -111,6 +158,36 @@ enum Preferences {
     static var privateEnabledTargets: [String] {
         get { UserDefaults.standard.stringArray(forKey: privateEnabledTargetsKey) ?? [] }
         set { UserDefaults.standard.set(newValue, forKey: privateEnabledTargetsKey) }
+    }
+
+    /// Per-target direct-pick keys. Values are normalized single characters;
+    /// missing or duplicate entries fall back to the target's current position.
+    static var targetQuickKeys: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: targetQuickKeysKey) as? [String: String] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: targetQuickKeysKey) }
+    }
+
+    static func quickKey(for targetID: String, at index: Int) -> String? {
+        let keys = targetQuickKeys
+        if let key = keys[targetID], !key.isEmpty { return key }
+        let candidate = index < 9 ? String(index + 1) : nil
+        guard let candidate else { return nil }
+        if keys.values.contains(where: { $0.caseInsensitiveCompare(candidate) == .orderedSame }) {
+            return nil
+        }
+        return candidate
+    }
+
+    /// Open the link in a window on a visible Space, so macOS does not switch
+    /// Spaces. On by default.
+    static var openInCurrentSpace: Bool {
+        UserDefaults.standard.object(forKey: openInCurrentSpaceKey) as? Bool ?? true
+    }
+
+    /// Limit `openInCurrentSpace` to the display of the frontmost window.
+    /// Asks for Automation when turned on. Off by default.
+    static var currentDisplayOnly: Bool {
+        UserDefaults.standard.bool(forKey: currentDisplayOnlyKey)
     }
 }
 

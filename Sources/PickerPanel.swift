@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import os
 
-private let pickerLog = Logger(subsystem: "so.aca.browbro", category: "picker")
+private let pickerLog = Logger(subsystem: "cloud.tiagomoraes.browbro", category: "picker")
 
 /// Borderless panel that can take key focus, so the picker is fully keyboard-driven.
 /// Key events are forwarded to the view model; unhandled ones fall through.
@@ -16,6 +16,14 @@ final class PickerPanel: NSPanel {
         if onKeyDown?(event) == true { return }
         super.keyDown(with: event)
     }
+
+    /// Command keys (⌘C) arrive here, not in `keyDown` — AppKit treats them as
+    /// menu equivalents. Consume them so they don't fall through to the
+    /// still-active source app (this panel is non-activating).
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if onKeyDown?(event) == true { return true }
+        return super.performKeyEquivalent(with: event)
+    }
 }
 
 /// Presents the picker at the cursor and routes the choice to the launcher.
@@ -27,30 +35,77 @@ final class PickerController {
     private var panel: PickerPanel?
     private var resignObserver: (any NSObjectProtocol)?
 
-    func present(for url: URL, source: SourceApp? = nil) {
+    /// Route `url`: open it directly, or pop the picker at the cursor.
+    ///
+    /// - Parameter forcePicker: Always show the picker, ignoring URL rules, the
+    ///   hold-a-key gate and "skip picker for a single target". For explicit
+    ///   re-routes (a recent link clicked in the menu) — the user is asking to choose.
+    /// - Parameter triggerHeld: Whether the trigger key was held when the link
+    ///   arrived, if the caller read it then; otherwise it's read now.
+    func present(for url: URL, source: SourceApp? = nil, forcePicker: Bool = false,
+                 triggerHeld heldAtArrival: Bool? = nil) {
+        // Read the trigger key first: discovery below takes a moment, and the
+        // key may already be released by the time it's done.
+        let triggerHeld = heldAtArrival ?? Preferences.triggerModifier.isHeld
+
         dismiss(animated: false)
+
+        // AppDelegate filters what macOS delivers; this also covers callers
+        // that start here (menu recents), since the URL ends up on a browser's
+        // argv either way.
+        guard LinkPolicy.isRoutable(url) else {
+            pickerLog.notice("refusing URL with unsupported scheme \(url.scheme ?? "none", privacy: .public)")
+            return
+        }
 
         let catalog = TargetCatalog.shared
         catalog.refresh()
-        let targets = catalog.visible
+        // A one-shot route from the menu-bar dropdown wins over every mode,
+        // also when the chosen target is hidden.
+        if let target = catalog.takeNextLinkTarget() {
+            pickerLog.info("next-link override; opening \(target.name, privacy: .public)")
+            launch(target, url: url)
+            return
+        }
+
+        // Nothing visible can still mean targets exist: the only shown one was
+        // "Chrome Incognito" and Private Windows got switched off, or Chrome's
+        // profiles became unreadable. Dropping the link silently would be the
+        // worst outcome, so offer everything rather than nothing.
+        let targets = catalog.visible.isEmpty ? catalog.all : catalog.visible
         guard !targets.isEmpty else {
             pickerLog.info("no targets; skipping picker")
             return
         }
+        if catalog.visible.isEmpty {
+            pickerLog.info("no visible targets; falling back to all \(targets.count, privacy: .public)")
+        }
+
+        // A matching Rule always wins: skip the picker and open the chosen target.
+        // If the saved target vanished, fall through so the user can still pick.
+        if !forcePicker, let rule = RuleStore.shared.match(url, sourceBundleID: source?.bundleID) {
+            if let target = catalog.all.first(where: { $0.id == rule.targetID })
+                ?? LaunchTarget.installedApp(forTargetID: rule.targetID) {
+                pickerLog.info("rule match \(rule.pattern, privacy: .public) from \(rule.sourceBundleID ?? "any app", privacy: .public) → \(target.name, privacy: .public)")
+                launch(target, url: url)
+                return
+            }
+            pickerLog.info("rule match \(rule.pattern, privacy: .public) but target missing; showing picker")
+        }
 
         // Modifier mode: a plain click opens the chosen default directly; the
-        // picker only appears while the trigger key is held (read now, moments
-        // after the click). A hidden target can still be the default, so resolve
-        // against the full catalog before falling back to the top of the list.
-        if Preferences.requireModifierForPicker && !Preferences.triggerModifier.isHeld {
-            let target = catalog.all.first { $0.id == Preferences.defaultTargetID } ?? targets[0]
+        // picker only appears while the trigger key is held. A hidden or
+        // temporarily undiscovered target can still be the default, so the
+        // catalog resolves it (with a fallback) rather than this list.
+        if !forcePicker && Preferences.requireModifierForPicker && !triggerHeld {
+            let target = catalog.plainClickTarget() ?? targets[0]
             pickerLog.info("modifier mode, key not held; opening \(target.name, privacy: .public)")
             launch(target, url: url)
             return
         }
 
         // If only one target is shown, just open it (Settings: skip picker).
-        if targets.count == 1 && Preferences.skipSingle {
+        if !forcePicker && targets.count == 1 && Preferences.skipSingle {
             launch(targets[0], url: url)
             return
         }
@@ -67,8 +122,8 @@ final class PickerController {
 
         let model = PickerViewModel(url: url, targets: targets, source: source,
                                     initialSelection: initialSelection)
-        model.onCommit = { [weak self] target in
-            self?.launch(target, url: url)
+        model.onCommit = { [weak self] target, inBackground in
+            self?.launch(target, url: url, inBackground: inBackground)
             self?.dismiss()
         }
         model.onCancel = { [weak self] in self?.dismiss() }
@@ -112,8 +167,8 @@ final class PickerController {
         }
     }
 
-    private func launch(_ target: LaunchTarget, url: URL) {
-        BrowserLauncher.launch(target, url: url)
+    private func launch(_ target: LaunchTarget, url: URL, inBackground: Bool = false) {
+        BrowserLauncher.launch(target, url: url, activate: !inBackground)
         Preferences.lastUsedTargetID = target.id
         LinkStore.shared.recordOpen(url, in: target.name)
     }

@@ -1,79 +1,161 @@
 import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
+import os
 
-/// BrowBro Settings: default-browser status with restore, Chrome-profile
-/// access, the picker catalog (reorder + show/hide), and behavior toggles.
+private let settingsLog = Logger(subsystem: "cloud.tiagomoraes.browbro", category: "settings")
+
+/// BrowBro Settings: default-browser status with restore, browser-profile
+/// access (Chrome, Brave, …), the picker catalog (reorder + show/hide), URL
+/// rules, and behavior toggles.
 struct SettingsView: View {
     @State private var catalog = TargetCatalog.shared
+    @State private var rules = RuleStore.shared
+    #if SPARKLE
     @State private var updater = UpdaterController.shared
+    @State private var reminder = UpdateReminder.shared
+    #endif
     @State private var isDefault = DefaultBrowser.isBrowBro
-    @State private var chromeAccess = false
+    @State private var profileAccess: Set<String> = []   // bundle ids with readable Local State
+    /// Why the last "Grant access…" didn't take, by bundle id, shown in that browser's row.
+    @State private var grantErrors: [String: String] = [:]
     @State private var working = false
+    @State private var defaultError: String?
 
     @AppStorage(Preferences.rememberLastKey) private var rememberLast = false
+    @AppStorage(Preferences.cleanLinksKey) private var cleanLinks = true
+    @AppStorage(Preferences.unwrapRedirectsKey) private var unwrapRedirects = true
+    @AppStorage(Preferences.upgradeToHTTPSKey) private var upgradeToHTTPS = false
+    @AppStorage(Preferences.expandShortLinksKey) private var expandShortLinks = false
+    @State private var rewrites = RewriteStore.shared
     @AppStorage(Preferences.skipSingleKey) private var skipSingle = false
     @AppStorage(Preferences.requireModifierKey) private var requireModifier = false
     @AppStorage(Preferences.triggerModifierKey) private var triggerModifier: TriggerModifier = .option
     @AppStorage(Preferences.defaultTargetKey) private var defaultTargetID = ""
     @AppStorage(Preferences.privateWindowsEnabledKey) private var privateWindowsEnabled = false
+    @AppStorage(Preferences.openInCurrentSpaceKey) private var openInCurrentSpace = true
+    @AppStorage(Preferences.currentDisplayOnlyKey) private var currentDisplayOnly = false
+    @State private var automationHint = false
+    /// Counts switch changes, so a late Automation answer cannot undo a newer one.
+    @State private var automationRequest = 0
     @State private var launchAtLogin = false
+    @State private var quickKeysRevision = 0
+    #if !APPSTORE
+    @State private var sync = SettingsSync.shared
+    #endif
 
     @State private var draggingID: String?
+    @State private var draggingRuleID: UUID?
+    @FocusState private var focusedRuleID: UUID?
+
+    /// The page shown on the right, remembered between openings.
+    @AppStorage("settingsPage") private var page: SettingsPage = .general
 
     var body: some View {
-        VStack(spacing: 0) {
-            titleHeader
-            BBDivider()
+        HStack(spacing: 0) {
+            SettingsSidebar(selection: $page)
+            BB.separator.frame(width: BB.hairline)
             ScrollView {
                 VStack(alignment: .leading, spacing: BB.padPanel) {
-                    defaultBrowserGroup
-                    if ChromeAccess.isChromeInstalled {
-                        chromeGroup
-                    }
-                    catalogGroup
-                    privateWindowsGroup
-                    behaviorGroup
-                    updatesGroup
-                    supportGroup
-                    versionFooter
+                    Text(page.title)
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(BB.textPrimary)
+                        .accessibilityAddTraits(.isHeader)
+                    pageContent(page)
                 }
-                .padding(BB.padPanel)
+                // Same width on every page: fill, but no wider than reads well.
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: 640)
+                .padding(.horizontal, BB.padPanel + 4)
+                .padding(.top, 40)          // below the traffic-light band
+                .padding(.bottom, BB.padPanel)
+                .frame(maxWidth: .infinity, alignment: .top)
             }
+            .id(page)   // each page starts at the top
+            .background(BB.surfaceRaised)
         }
-        .frame(width: 480)
-        .frame(minHeight: 380, maxHeight: 560)
-        .background(BB.surfaceRaised)
-        // The window is full-size-content with a hidden system title; the view
-        // owns the header (Settings.jsx draws its own), so claim the very top.
+        // Full-size content: the sidebar runs under the traffic lights.
         .ignoresSafeArea(.container, edges: .top)
+        .frame(minWidth: 680, idealWidth: 780, maxWidth: .infinity,
+               minHeight: 440, idealHeight: 620, maxHeight: .infinity)
         .onAppear(perform: refresh)
+        // The window is reused: show() on an open window only brings it
+        // forward, and the user may come back from System Settings having
+        // changed the default browser or login items. Re-read on every focus.
+        .onWindowBecomesKey(perform: refresh)
     }
 
-    /// The design's own window header: title beside the traffic lights, over a
-    /// hairline. Replaces the system title text, which would overlap content.
-    private var titleHeader: some View {
-        HStack {
-            Text("BrowBro Settings")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(BB.textPrimary)
-            Spacer(minLength: 0)
+    @ViewBuilder
+    private func pageContent(_ page: SettingsPage) -> some View {
+        switch page {
+        case .general:
+            defaultBrowserGroup
+            behaviorGroup
+            #if SPARKLE
+            updatesGroup
+            #endif
+        case .browsers:
+            ForEach(ChromeAccess.installedBrowsers, id: \.bundleID) { browser in
+                profilesGroup(browser)
+            }
+            privateWindowsGroup
+        case .picker:
+            catalogGroup
+            quickKeysGroup
+        case .rules:
+            rulesGroup
+            SettingsGroup(title: "Test a link", hint: "nothing is opened") {
+                LinkTester(catalog: catalog)
+            }
+        case .links:
+            linkCleanupGroup
+            rewritesGroup
+        case .sync:
+            #if !APPSTORE
+            transferGroup
+            #endif
+        case .about:
+            aboutGroup
+            versionFooter
         }
-        .padding(.leading, 30)     // right after the close button (min/zoom are hidden)
-        .frame(height: 28)         // vertically centered with it
-        .padding(.bottom, 5)
     }
 
     private func refresh() {
+        #if !APPSTORE
+        sync.pull()
+        #endif
+        DefaultBrowser.capturePriorDefault()
         catalog.refresh()
+        catalogDidRefresh()
         isDefault = DefaultBrowser.isBrowBro
-        chromeAccess = ChromeAccess.canReadLocalState()
+        if isDefault { defaultError = nil }
+        profileAccess = Set(ChromeAccess.installedBrowsers.filter(ChromeAccess.canReadLocalState).map(\.bundleID))
         launchAtLogin = LoginItem.isEnabled
-        // Keep the "open plain clicks in" choice pointing at a real target:
-        // seed it on first run, and heal it if the saved browser vanished.
-        if catalog.all.first(where: { $0.id == defaultTargetID }) == nil {
-            defaultTargetID = catalog.visible.first?.id ?? catalog.all.first?.id ?? ""
+        settingsLog.debug("status refreshed: default=\(isDefault, privacy: .public) profiles=\(profileAccess.count, privacy: .public) login=\(launchAtLogin, privacy: .public)")
+    }
+
+    /// Call after every `catalog.refresh()` in this view. Seeds "open plain
+    /// clicks in" on first run with the browser that was the default before
+    /// BrowBro when it's in the catalog — that's what a plain click opening
+    /// "your default browser" means. A saved choice that is only missing for
+    /// now (Private Windows off, Chrome unreadable) is never overwritten: the
+    /// picker falls back at use time, and the row below says which browser.
+    private func catalogDidRefresh() {
+        if defaultTargetID.isEmpty, let seed = catalog.plainClickTarget() {
+            defaultTargetID = seed.id
         }
+    }
+
+    /// What a plain click opens right now, fallbacks included.
+    private var plainClickTarget: LaunchTarget? {
+        TargetCatalog.resolvePlainClick(saved: defaultTargetID,
+                                        priorDefault: DefaultBrowser.capturedPriorDefault,
+                                        all: catalog.all, visible: catalog.visible)
+    }
+
+    /// A plain-click choice is saved but not discovered at the moment.
+    private var plainClickChoiceMissing: Bool {
+        !defaultTargetID.isEmpty && !catalog.all.contains { $0.id == defaultTargetID }
     }
 
     // MARK: Default browser
@@ -106,7 +188,7 @@ struct SettingsView: View {
                             Task {
                                 working = true
                                 defer { working = false }
-                                try? await DefaultBrowser.setAsDefault()
+                                defaultError = await DefaultBrowser.setAsDefaultReportingFailure()
                                 isDefault = DefaultBrowser.isBrowBro
                             }
                         }
@@ -114,37 +196,78 @@ struct SettingsView: View {
                         .disabled(working)
                     }
                 })
+            if let defaultError, !isDefault {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label(defaultError, systemImage: "exclamationmark.triangle.fill")
+                        .font(BBFont.rowSub)
+                        .foregroundStyle(BB.warning)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Open System Settings…") { DefaultBrowser.openSystemSettings() }
+                        .buttonStyle(BBButtonStyle(variant: .ghost, size: .sm))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(EdgeInsets(top: 0, leading: 12, bottom: 10, trailing: 12))
+            }
         }
     }
 
-    // MARK: Chrome profiles
+    // MARK: Browser profiles
 
-    private var chromeGroup: some View {
-        SettingsGroup(title: "Chrome profiles") {
+    private func profilesGroup(_ browser: ChromiumBrowser) -> some View {
+        let access = profileAccess.contains(browser.bundleID)
+        let grantError = grantErrors[browser.bundleID]
+        return SettingsGroup(title: "\(browser.label) profiles") {
             SettingsRow(
                 leading: {
-                    Image(systemName: chromeAccess ? "checkmark.shield" : "shield")
+                    Image(systemName: grantError != nil ? "exclamationmark.shield"
+                          : access ? "checkmark.shield" : "shield")
                         .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(chromeAccess ? BB.success : BB.iconSecondary)
+                        .foregroundStyle(grantError != nil ? BB.warning
+                                         : access ? BB.success : BB.iconSecondary)
                 },
-                label: chromeAccess ? "Access granted" : "Grant access to Chrome profiles",
-                description: chromeAccess
-                    ? "BrowBro reads your Chrome profiles to route links per profile."
-                    : "BrowBro needs to read Chrome's data folder to list your profiles.",
+                label: access ? "Access granted" : "Grant access to \(browser.label) profiles",
+                description: grantError ?? (access
+                    ? "BrowBro reads your \(browser.label) profiles to route links per profile."
+                    : "BrowBro needs to read \(browser.label)'s data folder to list your profiles."),
                 trailing: {
-                    if chromeAccess {
-                        Button("Re-grant…") { grantChrome() }
+                    if access {
+                        Button("Re-grant…") { grant(browser) }
                             .buttonStyle(BBButtonStyle(variant: .ghost, size: .sm))
                     } else {
-                        Button("Grant access…") { grantChrome() }
+                        Button("Grant access…") { grant(browser) }
                             .buttonStyle(BBButtonStyle(variant: .primary, size: .sm))
                     }
                 })
+            // The folder BrowBro reads profiles from (or expects to, before access).
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(access ? "Reading" : "Looks in")
+                    .font(BBFont.caption)
+                    .foregroundStyle(BB.textTertiary)
+                Text(ChromeAccess.displayPath(browser))
+                    .font(.system(size: 11, weight: .regular, design: .monospaced))
+                    .foregroundStyle(BB.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+                    .help(ChromeAccess.supportFolder(browser).path)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(EdgeInsets(top: 0, leading: 12, bottom: 10, trailing: 12))
         }
     }
 
-    private func grantChrome() {
-        _ = ChromeAccess.requestAccess()
+    private func grant(_ browser: ChromiumBrowser) {
+        switch ChromeAccess.requestAccess(browser) {
+        case .granted:
+            grantErrors[browser.bundleID] = nil
+        case .cancelled:
+            break
+        case .wrongFolder(let name):
+            let folder = browser.dataFolder
+            grantErrors[browser.bundleID] = "“\(name)” isn't \(browser.label)'s folder. Choose the one named “\(folder.lastPathComponent)” in \(folder.deletingLastPathComponent().lastPathComponent)."
+        case .unreadable:
+            grantErrors[browser.bundleID] = "That's the right folder, but BrowBro still can't read \(browser.label)'s profile list."
+        }
         refresh()
     }
 
@@ -167,11 +290,16 @@ struct SettingsView: View {
                             target: target,
                             hidden: catalog.hidden.contains(target.id),
                             isLast: index == catalog.all.count - 1,
-                            onToggle: { catalog.toggleHidden(target.id) }
+                            onToggle: { catalog.toggleHidden(target.id) },
+                            onMove: { catalog.move(target.id, by: $0) }
                         )
                         .opacity(draggingID == target.id ? 0.4 : 1)
                         .onDrag {
                             draggingID = target.id
+                            // A drag that ends anywhere but on a row (outside
+                            // the list, Esc, another app) never reaches
+                            // performDrop; don't leave the row dimmed.
+                            DragEndWatcher.watch { draggingID = nil }
                             return NSItemProvider(object: target.id as NSString)
                         }
                         .onDrop(of: [.plainText],
@@ -182,6 +310,164 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+
+    // MARK: Rules
+
+    /// Host-based routing: a matching link skips the picker and opens in the
+    /// chosen target. First enabled match wins; new rules insert at the top.
+    private var rulesGroup: some View {
+        SettingsGroup(title: "Rules", hint: rules.rules.isEmpty ? nil
+                : (rules.rules.count > 1 ? "first match wins · drag to reorder" : "first match wins")) {
+            if rules.rules.isEmpty {
+                SettingsRow(
+                    label: "No rules yet",
+                    description: "Always open matching links in a chosen browser — e.g. meet.google.com in Work, or every link from Slack.")
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(rules.rules.enumerated()), id: \.element.id) { index, rule in
+                        RuleRow(
+                            rule: rule,
+                            catalog: catalog,
+                            isLast: index == rules.rules.count - 1,
+                            focusedID: $focusedRuleID,
+                            onPattern: { rules.setPattern(rule.id, $0) },
+                            onTarget: { rules.setTarget(rule.id, $0) },
+                            onSource: { rules.setSource(rule.id, bundleID: $0, name: $1) },
+                            onToggle: { rules.setEnabled(rule.id, $0) },
+                            onDelete: { rules.remove(id: rule.id) },
+                            onDragStart: {
+                                draggingRuleID = rule.id
+                                DragEndWatcher.watch { draggingRuleID = nil }
+                                return NSItemProvider(object: rule.id.uuidString as NSString)
+                            })
+                        .opacity(draggingRuleID == rule.id ? 0.4 : 1)
+                        .onDrop(of: [.plainText],
+                                delegate: RuleDropDelegate(ruleID: rule.id,
+                                                           draggingID: $draggingRuleID,
+                                                           store: rules))
+                    }
+                }
+            }
+            BBDivider().padding(.leading, 12)
+            Button {
+                let targetID = catalog.visible.first?.id ?? catalog.all.first?.id ?? ""
+                let rule = URLRule(pattern: "", targetID: targetID)
+                rules.add(rule)
+                focusedRuleID = rule.id
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text("Add a rule")
+                }
+            }
+            .buttonStyle(BBButtonStyle(variant: .ghost, size: .sm))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .disabled(catalog.all.isEmpty)
+        }
+        .animation(BBMotion.easeOut(BBMotion.panel), value: rules.rules.count)
+    }
+
+    // MARK: Link cleanup
+
+    /// What happens to a link before routing, in the order it happens.
+    private var linkCleanupGroup: some View {
+        SettingsGroup(title: "Link cleanup") {
+            SettingsRow(
+                label: "Unwrap redirect links",
+                description: "Open the real link inside Google, Outlook Safe Links, Facebook and similar redirects. Nothing is fetched.",
+                trailing: { BBSwitch(isOn: $unwrapRedirects, label: "Unwrap redirect links") })
+            BBDivider().padding(.leading, 12)
+            SettingsRow(
+                label: "Expand short links",
+                description: "Follow bit.ly, t.co, lnkd.in and other short links to where they go, so rules match the real site. Contacts the shortener first.",
+                trailing: { BBSwitch(isOn: $expandShortLinks, label: "Expand short links") })
+            BBDivider().padding(.leading, 12)
+            SettingsRow(
+                label: "Always use HTTPS",
+                description: "Open http:// links as https://. Local addresses and links with a port are left alone.",
+                trailing: { BBSwitch(isOn: $upgradeToHTTPS, label: "Always use HTTPS") })
+            BBDivider().padding(.leading, 12)
+            SettingsRow(
+                label: "Remove tracking from links",
+                description: "Strip utm_, fbclid, gclid and similar parameters before a link opens.",
+                trailing: { BBSwitch(isOn: $cleanLinks, label: "Remove tracking from links") })
+        }
+    }
+
+    // MARK: Rewrites
+
+    /// Swap one site for another before routing, e.g. x.com → xcancel.com.
+    private var rewritesGroup: some View {
+        SettingsGroup(title: "Rewrites", hint: rewrites.rules.isEmpty ? nil : "first match wins") {
+            if rewrites.rules.isEmpty {
+                SettingsRow(
+                    label: "No rewrites yet",
+                    description: "Open one site as another, keeping the rest of the link — e.g. x.com as xcancel.com.")
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(Array(rewrites.rules.enumerated()), id: \.element.id) { index, rule in
+                        RewriteRow(
+                            rule: rule,
+                            isLast: index == rewrites.rules.count - 1,
+                            onFrom: { value in rewrites.update(rule.id) { $0.fromHost = value } },
+                            onTo: { value in rewrites.update(rule.id) { $0.toHost = value } },
+                            onToggle: { value in rewrites.update(rule.id) { $0.enabled = value } },
+                            onDelete: { rewrites.remove(id: rule.id) })
+                    }
+                }
+            }
+            BBDivider().padding(.leading, 12)
+            Button {
+                rewrites.add(RewriteRule(fromHost: "", toHost: ""))
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text("Add a rewrite")
+                }
+            }
+            .buttonStyle(BBButtonStyle(variant: .ghost, size: .sm))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+        }
+        .animation(BBMotion.easeOut(BBMotion.panel), value: rewrites.rules.count)
+    }
+
+    // MARK: Picker quick keys
+
+    private var quickKeysGroup: some View {
+        let _ = quickKeysRevision
+        return SettingsGroup(title: "Picker keys", hint: "choose a key for each target") {
+            ForEach(Array(catalog.all.enumerated()), id: \.element.id) { index, target in
+                if index > 0 { BBDivider().padding(.leading, 12) }
+                QuickKeySettingRow(
+                    target: target,
+                    keyLabel: Preferences.quickKey(for: target.id, at: index) ?? "—",
+                    onChange: { key in assignQuickKey(key, to: target.id) })
+            }
+        }
+    }
+
+    private func assignQuickKey(_ key: String?, to targetID: String) {
+        var assignments = Preferences.targetQuickKeys
+        if let key {
+            // Keep each direct-pick key unique. The displaced target returns to
+            // its position-based default, avoiding ambiguous key presses.
+            let displacedIDs = assignments.compactMap { id, assigned in
+                id != targetID && assigned.caseInsensitiveCompare(key) == .orderedSame ? id : nil
+            }
+            for id in displacedIDs {
+                assignments.removeValue(forKey: id)
+            }
+            assignments[targetID] = key
+        } else {
+            assignments.removeValue(forKey: targetID)
+        }
+        Preferences.targetQuickKeys = assignments
+        quickKeysRevision += 1
     }
 
     // MARK: Private windows
@@ -199,7 +485,7 @@ struct SettingsView: View {
                 },
                 label: "Open links in private windows",
                 description: "Add picker entries that open a browser's incognito or private window.",
-                trailing: { BBSwitch(isOn: $privateWindowsEnabled) })
+                trailing: { BBSwitch(isOn: $privateWindowsEnabled, label: "Open links in private windows") })
             if privateWindowsEnabled {
                 ForEach(privateCapableBases) { base in
                     BBDivider().padding(.leading, 12)
@@ -212,7 +498,10 @@ struct SettingsView: View {
             }
         }
         .animation(BBMotion.easeOut(BBMotion.panel), value: privateWindowsEnabled)
-        .onChange(of: privateWindowsEnabled) { _, _ in catalog.refresh() }
+        .onChange(of: privateWindowsEnabled) { _, _ in
+            catalog.refresh()
+            catalogDidRefresh()
+        }
     }
 
     /// Base (non-variant) targets that can open a Private Window, in catalog order.
@@ -229,6 +518,7 @@ struct SettingsView: View {
         }
         Preferences.privateEnabledTargets = Array(enabled)
         catalog.refresh()
+        catalogDidRefresh()
     }
 
     // MARK: Behavior
@@ -237,8 +527,8 @@ struct SettingsView: View {
         SettingsGroup(title: "Behavior") {
             SettingsRow(
                 label: "Ask only when I hold a key",
-                description: "Plain clicks open your default browser. Hold \(triggerModifier.symbol) to pop the picker.",
-                trailing: { BBSwitch(isOn: $requireModifier) })
+                description: "Plain clicks open \(plainClickTarget?.name ?? "the browser you choose") right away. Hold \(triggerModifier.symbol) to pop the picker.",
+                trailing: { BBSwitch(isOn: $requireModifier, label: "Ask only when I hold a key") })
             if requireModifier {
                 BBDivider().padding(.leading, 12)
                 SettingsRow(
@@ -248,19 +538,53 @@ struct SettingsView: View {
                 BBDivider().padding(.leading, 12)
                 SettingsRow(
                     label: "Open plain clicks in",
-                    description: "The browser a link opens in when you don't hold \(triggerModifier.symbol).",
+                    description: plainClickChoiceMissing
+                        ? "Your pick isn't available right now, so plain clicks open \(plainClickTarget?.name ?? "another browser") until it's back."
+                        : "The browser a link opens in when you don't hold \(triggerModifier.symbol).",
                     trailing: { defaultTargetPicker })
             }
             BBDivider().padding(.leading, 12)
             SettingsRow(
                 label: "Remember last used",
                 description: "Pre-highlight whatever you picked last time.",
-                trailing: { BBSwitch(isOn: $rememberLast) })
+                trailing: { BBSwitch(isOn: $rememberLast, label: "Remember last used") })
             BBDivider().padding(.leading, 12)
             SettingsRow(
                 label: "Skip picker for a single target",
                 description: "If only one browser is shown, just open it.",
-                trailing: { BBSwitch(isOn: $skipSingle) })
+                trailing: { BBSwitch(isOn: $skipSingle, label: "Skip picker for a single target") })
+            BBDivider().padding(.leading, 12)
+            SettingsRow(
+                label: "Open the link on a currently visible Space",
+                description: Self.visibleSpaceDescription,
+                trailing: { BBSwitch(isOn: $openInCurrentSpace, label: "Open the link on a currently visible Space") })
+            #if !APPSTORE
+            BBDivider().padding(.leading, 12)
+            SettingsRow(
+                label: "Only on the current display",
+                description: "Use the display of the frontmost window. Asks to control your browsers. Works with Chromium-based browsers (Chrome, Edge, Brave, \u{2026}) and Safari. Firefox opens a new window as before.",
+                trailing: {
+                    BBSwitch(isOn: Binding(
+                        get: { currentDisplayOnly },
+                        set: { newValue in
+                            currentDisplayOnly = newValue
+                            automationHint = false
+                            automationRequest += 1
+                            if newValue { askForAutomation() }
+                        }), label: "Only on the current display")
+                    .disabled(!openInCurrentSpace)
+                })
+            .opacity(openInCurrentSpace ? 1 : 0.5)
+            if automationHint {
+                SettingsRow(
+                    label: "Allow BrowBro to control your browsers",
+                    description: "In Automation, then turn \u{201C}Only on the current display\u{201D} on again.",
+                    trailing: {
+                        Button("Open System Settings") { NSWorkspace.shared.open(BrowserScript.settingsURL) }
+                            .buttonStyle(BBButtonStyle(variant: .secondary, size: .sm))
+                    })
+            }
+            #endif
             BBDivider().padding(.leading, 12)
             SettingsRow(
                 label: "Launch at login",
@@ -271,18 +595,54 @@ struct SettingsView: View {
                         set: { newValue in
                             try? LoginItem.set(enabled: newValue)
                             launchAtLogin = LoginItem.isEnabled
-                        }))
+                        }), label: "Launch at login")
                 })
         }
         .animation(BBMotion.easeOut(BBMotion.panel), value: requireModifier)
     }
 
+    #if !APPSTORE
+    /// Asks for Automation for each shown, running, scriptable browser. If every
+    /// one is refused and no shown scriptable browser is stopped, turns "Only on
+    /// the current display" off and shows the hint.
+    /// A browser that is not running is asked on its first link.
+    private func askForAutomation() {
+        let scriptable = Set(catalog.visible.map(\.bundleID)).filter { BrowserScript.family(of: $0) != nil }
+        let running = scriptable.filter { !SpaceWindows.pids(of: $0).isEmpty }
+        guard !running.isEmpty else { return }
+        let anyStopped = running.count < scriptable.count
+        let request = automationRequest
+        DispatchQueue.global(qos: .userInitiated).async {
+            // A consent prompt blocks; stop asking when the switch changed meanwhile.
+            let granted = running.map {
+                DispatchQueue.main.sync { request == automationRequest } && BrowserScript.mayControl($0, ask: true)
+            }.contains(true)
+            DispatchQueue.main.async {
+                guard request == automationRequest else { return }
+                currentDisplayOnly = granted || anyStopped
+                automationHint = !(granted || anyStopped)
+            }
+        }
+    }
+    #endif
+
+    #if APPSTORE
+    private static let visibleSpaceDescription = "Use a browser window you can see, or open a new one, so macOS does not switch desktops."
+    #else
+    private static let visibleSpaceDescription = "Use a browser window you can see, or open a new one, so macOS does not switch desktops. Prefers a window on the current display; asks once to control each browser."
+    #endif
+
     /// Native popup to choose which browser a plain click opens in (modifier
-    /// mode). Lists the whole catalog so a hidden target can still be the default.
+    /// mode). Lists the whole catalog so a hidden target can still be the default,
+    /// plus a placeholder for a saved choice that isn't discovered right now —
+    /// the selection must always have a tag, and the choice must survive.
     private var defaultTargetPicker: some View {
-        Picker("", selection: $defaultTargetID) {
+        Picker("Open plain clicks in", selection: $defaultTargetID) {
+            if plainClickChoiceMissing {
+                Text("Unavailable right now").tag(defaultTargetID)
+            }
             ForEach(catalog.all) { target in
-                Text(target.name).tag(target.id)
+                Text(menuLabel(target)).tag(target.id)
             }
         }
         .labelsHidden()
@@ -291,8 +651,18 @@ struct SettingsView: View {
         .fixedSize()
     }
 
+    /// The menu shows names only. A non-Chrome profile adds its browser, so
+    /// "Work" in Chrome and "Work" in Brave stay apart.
+    private func menuLabel(_ target: LaunchTarget) -> String {
+        guard case .chromeProfile = target.kind, target.bundleID != ChromiumBrowser.chrome.bundleID,
+              let browser = ChromiumBrowser.all.first(where: { $0.bundleID == target.bundleID })
+        else { return target.name }
+        return "\(target.name) (\(browser.label))"
+    }
+
     // MARK: Updates
 
+    #if SPARKLE
     private var updatesGroup: some View {
         SettingsGroup(title: "Updates") {
             SettingsRow(
@@ -301,10 +671,10 @@ struct SettingsView: View {
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(BB.iconSecondary)
                 },
-                label: "Check for updates",
+                label: reminder.pendingVersion.map { "BrowBro \($0) is available" } ?? "Check for updates",
                 description: "BrowBro installs updates in place — no reinstall, no drag to Applications.",
                 trailing: {
-                    Button("Check Now") { updater.checkForUpdates() }
+                    Button(reminder.pendingVersion == nil ? "Check Now" : "Review…") { updater.checkForUpdates() }
                         .buttonStyle(BBButtonStyle(variant: .secondary, size: .sm))
                         .disabled(!updater.canCheckForUpdates)
                 })
@@ -315,10 +685,12 @@ struct SettingsView: View {
                 trailing: {
                     BBSwitch(isOn: Binding(
                         get: { updater.automaticallyChecksForUpdates },
-                        set: { updater.automaticallyChecksForUpdates = $0 }))
+                        set: { updater.automaticallyChecksForUpdates = $0 }),
+                             label: "Automatically check for updates")
                 })
         }
     }
+    #endif
 
     // MARK: Version footer
 
@@ -336,36 +708,175 @@ struct SettingsView: View {
         let info = Bundle.main.infoDictionary
         let short = info?["CFBundleShortVersionString"] as? String ?? "—"
         let build = info?["CFBundleVersion"] as? String ?? "—"
+        #if APPSTORE
+        return "BrowBro \(short) (\(build)) · Mac App Store"
+        #else
         return "BrowBro \(short) (\(build))"
+        #endif
     }
 
-    // MARK: Support
+    // MARK: Move & sync settings
 
-    /// The ask, kept quiet and last: three link rows, System-Settings style.
-    /// The free option is a first-class row on purpose — no tiers, no minimums.
-    private var supportGroup: some View {
-        SettingsGroup(title: "Support the project", hint: "any amount helps") {
-            SupportLinkRow(
-                symbol: "heart.fill",
-                tile: Color(red: 0xDB / 255, green: 0x61 / 255, blue: 0xA2 / 255),
-                label: "Sponsor on GitHub",
-                description: "One-time or monthly — you pick the amount.",
-                url: BBLinks.sponsors)
+    #if !APPSTORE
+    /// Export / import a settings file, or keep one in a cloud-synced folder.
+    private var transferGroup: some View {
+        SettingsGroup(title: "Move & sync settings", hint: "rules, cleanup, picker, behavior") {
+            SettingsRow(
+                label: "Copy to another Mac",
+                description: "Save your settings to a file, then import it on the other Mac. Default browser and browser-folder access stay per Mac.",
+                trailing: {
+                    HStack(spacing: 6) {
+                        Button("Export…") { SettingsTransfer.export() }
+                        Button("Import…") {
+                            SettingsTransfer.importFromFile()
+                            afterSettingsReplaced()
+                        }
+                    }
+                    .controlSize(.small)
+                })
+            BBDivider().padding(.leading, 12)
+            SettingsRow(
+                label: "Sync through a folder",
+                description: syncDescription,
+                trailing: {
+                    HStack(spacing: 6) {
+                        Button(sync.folder == nil ? "Choose Folder…" : "Change…") {
+                            sync.chooseFolder()
+                            afterSettingsReplaced()
+                        }
+                        if sync.folder != nil {
+                            Button("Stop") { sync.stopSyncing() }
+                        }
+                    }
+                    .controlSize(.small)
+                })
+        }
+    }
+
+    private var syncDescription: String {
+        if let error = sync.lastError { return error }
+        guard let folder = sync.folder else {
+            return "Pick a folder in iCloud Drive, OneDrive, Google Drive or Dropbox on each Mac. BrowBro keeps one settings file there; the most recent change wins."
+        }
+        var text = "Syncing with “\(Self.friendlyPath(folder))”."
+        if let at = sync.lastSyncedAt {
+            text += " Last synced \(at.formatted(date: .abbreviated, time: .shortened))."
+        }
+        return text
+    }
+
+    /// `~/Library/CloudStorage/OneDrive-Personal/BrowBro` → `OneDrive-Personal › BrowBro`.
+    private static func friendlyPath(_ url: URL) -> String {
+        let path = url.path
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        for prefix in [home + "/Library/CloudStorage/", home + "/Library/Mobile Documents/com~apple~CloudDocs/"] where path.hasPrefix(prefix) {
+            let rest = path.dropFirst(prefix.count).split(separator: "/").joined(separator: " › ")
+            return prefix.contains("CloudDocs") ? "iCloud Drive › " + rest : rest
+        }
+        return path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
+    }
+
+    /// Settings may have changed underneath the view: re-read what isn't @AppStorage.
+    private func afterSettingsReplaced() {
+        refresh()
+        quickKeysRevision += 1
+    }
+    #endif
+
+    // MARK: About this version
+
+    /// This build comes from a downstream fork, not the original project:
+    /// say so, and link both repos.
+    private var aboutGroup: some View {
+        SettingsGroup(title: "About this version") {
+            SettingsRow(
+                label: "A downstream fork",
+                description: "This BrowBro is a fork of Tiago Moraes's original project, with extra features and fixes. Report problems with this version to the fork, not the original.")
             BBDivider().padding(.leading, 12)
             SupportLinkRow(
-                symbol: "cup.and.saucer.fill",
-                tile: Color(red: 0xE8 / 255, green: 0x54 / 255, blue: 0x51 / 255),
-                label: "Buy me a coffee",
-                description: "A one-off on Ko-fi — no account needed.",
-                url: BBLinks.kofi)
+                symbol: "arrow.triangle.branch",
+                tile: Color(red: 0x3B / 255, green: 0x82 / 255, blue: 0xF6 / 255),
+                label: "This fork on GitHub",
+                description: "github.com/crazycyke/browbro",
+                url: BBLinks.forkRepo)
             BBDivider().padding(.leading, 12)
             SupportLinkRow(
-                symbol: "star.fill",
-                tile: Color(red: 0xEC / 255, green: 0x9A / 255, blue: 0x00 / 255),
-                label: "Star the repo",
-                description: "Free — and it helps just as much.",
+                symbol: "house.fill",
+                tile: Color(red: 0x6B / 255, green: 0x72 / 255, blue: 0x80 / 255),
+                label: "Original project on GitHub",
+                description: "github.com/tiagomoraes/browbro",
                 url: BBLinks.repo)
         }
+    }
+}
+
+private struct QuickKeySettingRow: View {
+    let target: LaunchTarget
+    let keyLabel: String
+    let onChange: (String?) -> Void
+    @State private var isRecording = false
+    @State private var keyView = KeyCaptureView()
+
+    var body: some View {
+        SettingsRow(
+            label: target.name,
+            description: isRecording ? "Press a letter, number or punctuation key." : "Press this key to open directly.",
+            trailing: {
+                Button {
+                    isRecording.toggle()
+                } label: {
+                    Text(isRecording ? "Press a key…" : keyLabel.uppercased())
+                        .font(.system(size: 12, weight: .medium, design: .monospaced))
+                        .frame(minWidth: 72, minHeight: 26)
+                }
+                .buttonStyle(BBButtonStyle(variant: .secondary, size: .sm))
+                .background(KeyCaptureRepresentable(view: keyView))
+                .onChange(of: isRecording) { _, recording in
+                    keyView.isRecording = recording
+                    keyView.onKey = { key in
+                        onChange(key)
+                        isRecording = false
+                    }
+                    keyView.onCancel = { isRecording = false }
+                    if recording {
+                        NSApp.activate(ignoringOtherApps: true)
+                        DispatchQueue.main.async { keyView.window?.makeFirstResponder(keyView) }
+                    } else {
+                        DispatchQueue.main.async { keyView.window?.makeFirstResponder(nil) }
+                    }
+                }
+            })
+    }
+}
+
+private struct KeyCaptureRepresentable: NSViewRepresentable {
+    let view: KeyCaptureView
+
+    func makeNSView(context: Context) -> KeyCaptureView { view }
+
+    func updateNSView(_ nsView: KeyCaptureView, context: Context) {}
+}
+
+private final class KeyCaptureView: NSView {
+    var onKey: ((String) -> Void)?
+    var onCancel: (() -> Void)?
+    var isRecording = false
+
+    override var acceptsFirstResponder: Bool { true }
+
+    override func keyDown(with event: NSEvent) {
+        guard isRecording else { super.keyDown(with: event); return }
+        guard event.modifierFlags.intersection([.command, .option, .control]).isEmpty else {
+            onCancel?()
+            return
+        }
+        guard let key = event.charactersIgnoringModifiers?.lowercased(), key.count == 1,
+              key.unicodeScalars.allSatisfy({ CharacterSet.alphanumerics.union(.punctuationCharacters).contains($0) })
+        else {
+            onCancel?()
+            return
+        }
+        onKey?(key)
     }
 }
 
@@ -490,6 +1001,209 @@ private struct SettingsRow<Leading: View, Trailing: View>: View {
     }
 }
 
+// MARK: - Rule row (pattern + target + enable + delete)
+
+private struct RewriteRow: View {
+    let rule: RewriteRule
+    let isLast: Bool
+    let onFrom: (String) -> Void
+    let onTo: (String) -> Void
+    let onToggle: (Bool) -> Void
+    let onDelete: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                hostField("x.com", text: rule.fromHost, set: onFrom, help: "Site to replace. Subdomains and www. count.")
+                Image(systemName: "arrow.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(BB.iconSecondary)
+                hostField("xcancel.com", text: rule.toHost, set: onTo, help: "Site to open instead. The path and query are kept.")
+                BBSwitch(isOn: Binding(get: { rule.enabled }, set: onToggle),
+                         label: rule.fromHost.isEmpty ? "Rewrite enabled" : "Rewrite for \(rule.fromHost) enabled",
+                         size: .sm)
+                Button(action: onDelete) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(BB.iconSecondary)
+                        .frame(width: 18, height: 18)
+                }
+                .buttonStyle(.plain)
+                .cursor(.pointingHand)
+                .help("Remove rewrite")
+                .accessibilityLabel("Remove rewrite")
+            }
+            .padding(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 10))
+            .opacity(rule.enabled ? 1 : 0.55)
+
+            if !isLast {
+                BBDivider().padding(.leading, 12)
+            }
+        }
+    }
+
+    private func hostField(_ placeholder: String, text: String, set: @escaping (String) -> Void,
+                           help: String) -> some View {
+        TextField(placeholder, text: Binding(get: { text }, set: set))
+            .font(BBFont.url)
+            .textFieldStyle(.plain)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(BB.fillQuiet, in: RoundedRectangle(cornerRadius: BB.radiusSM, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: BB.radiusSM, style: .continuous)
+                    .strokeBorder(BB.borderHairline, lineWidth: BB.hairline))
+            .help(help)
+            .frame(maxWidth: .infinity)
+    }
+}
+
+private struct RuleRow: View {
+    let rule: URLRule
+    let catalog: TargetCatalog
+    let isLast: Bool
+    @FocusState.Binding var focusedID: UUID?
+    let onPattern: (String) -> Void
+    let onTarget: (String) -> Void
+    /// Bundle id and name of the source app, or (nil, nil) for any app.
+    let onSource: (String?, String?) -> Void
+    let onToggle: (Bool) -> Void
+    let onDelete: () -> Void
+    let onDragStart: () -> NSItemProvider
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                // Drag from the grip only, so the text field keeps normal selection.
+                GripDots()
+                    .contentShape(Rectangle())
+                    .cursor(.openHand)
+                    .onDrag(onDragStart)
+                    .help("Drag to reorder — first match wins")
+
+                TextField(rule.sourceBundleID == nil ? "meet.google.com" : "any site", text: Binding(
+                    get: { rule.pattern },
+                    set: onPattern))
+                    .font(BBFont.url)
+                    .textFieldStyle(.plain)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(BB.fillQuiet, in: RoundedRectangle(cornerRadius: BB.radiusSM, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: BB.radiusSM, style: .continuous)
+                            .strokeBorder(BB.borderHairline, lineWidth: BB.hairline))
+                    .help("Host to match — subdomains and www. count. Optional :port or path, e.g. localhost:3000 or github.com/org. Leave empty to match every site from the chosen app.")
+                    .frame(maxWidth: .infinity)
+                    .focused($focusedID, equals: rule.id)
+
+                Picker("", selection: Binding(get: { rule.targetID }, set: { choice in
+                    if choice == Self.chooseAppTag {
+                        if let app = Self.chooseApp(message: "Choose the app that opens these links.") {
+                            onTarget("app:\(app.bundleID)")
+                        }
+                    } else {
+                        onTarget(choice)
+                    }
+                })) {
+                    ForEach(catalog.all) { target in
+                        Text(target.name).tag(target.id)
+                    }
+                    if catalog.all.first(where: { $0.id == rule.targetID }) == nil,
+                       !rule.targetID.isEmpty {
+                        // An app chosen with "Other app…", or a browser that's gone.
+                        Text(LaunchTarget.installedApp(forTargetID: rule.targetID)?.name ?? "Missing target")
+                            .tag(rule.targetID)
+                    }
+                    Divider()
+                    Text("Other app…").tag(Self.chooseAppTag)
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .tint(BB.accent)
+                .fixedSize()
+
+                BBSwitch(isOn: Binding(get: { rule.enabled }, set: onToggle),
+                         label: rule.pattern.isEmpty ? "Rule enabled" : "Rule for \(rule.pattern) enabled",
+                         size: .sm)
+
+                Button(action: onDelete) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(BB.iconSecondary)
+                        .frame(width: 18, height: 18)
+                }
+                .buttonStyle(.plain)
+                .cursor(.pointingHand)
+                .help("Remove rule")
+                .accessibilityLabel("Remove rule")
+            }
+            .padding(EdgeInsets(top: 8, leading: 6, bottom: 4, trailing: 10))
+            .opacity(rule.enabled ? 1 : 0.55)
+
+            HStack(spacing: 4) {
+                Text("From")
+                    .font(BBFont.caption)
+                    .foregroundStyle(BB.textTertiary)
+                sourceMenu
+                Spacer(minLength: 0)
+            }
+            // Line up with the pattern field: grip width + spacing.
+            .padding(EdgeInsets(top: 0, leading: 30, bottom: 8, trailing: 10))
+            .opacity(rule.enabled ? 1 : 0.55)
+
+            if !isLast {
+                BBDivider().padding(.leading, 12)
+            }
+        }
+    }
+
+    /// Which app the link must come from: any app, a running app, or one
+    /// picked from /Applications.
+    private var sourceMenu: some View {
+        Menu {
+            Button("Any app") { onSource(nil, nil) }
+            Divider()
+            ForEach(runningRegularApps(), id: \.bundleID) { app in
+                Button(app.name) { onSource(app.bundleID, app.name) }
+            }
+            Divider()
+            Button("Choose an app…") {
+                if let app = Self.chooseApp() { onSource(app.bundleID, app.name) }
+            }
+        } label: {
+            Text(sourceLabel)
+                .font(BBFont.caption)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help("Only links clicked in this app match the rule")
+        .accessibilityLabel("Source app: \(sourceLabel)")
+    }
+
+    private var sourceLabel: String {
+        guard let id = rule.sourceBundleID else { return "Any app" }
+        return rule.sourceName ?? id
+    }
+
+    /// The target menu's "Other app…" item; never saved.
+    private static let chooseAppTag = "__choose-app__"
+
+    /// Pick any installed app, running or not.
+    private static func chooseApp(message: String = "Choose the app whose links this rule handles.")
+        -> (bundleID: String, name: String)? {
+        let panel = NSOpenPanel()
+        panel.message = message
+        panel.prompt = "Choose"
+        panel.allowedContentTypes = [.application]
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
+        guard panel.runModal() == .OK, let url = panel.url,
+              let bundle = Bundle(url: url), let id = bundle.bundleIdentifier else { return nil }
+        return (id, LaunchTarget.appDisplayName(url))
+    }
+}
+
 // MARK: - Catalog row (drag to reorder, switch to show/hide)
 
 private struct CatalogRow: View {
@@ -497,25 +1211,36 @@ private struct CatalogRow: View {
     let hidden: Bool
     let isLast: Bool
     let onToggle: () -> Void
+    /// Reorder by one slot (-1 up, +1 down): dragging has no VoiceOver or
+    /// keyboard equivalent, so the row offers these as accessibility actions.
+    let onMove: (Int) -> Void
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                GripDots()
-                leading
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(target.name)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(BB.textPrimary)
-                        .lineLimit(1)
-                    Text(subtitle)
-                        .font(BBFont.caption)
-                        .foregroundStyle(BB.textSecondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+                HStack(spacing: 8) {
+                    GripDots()
+                    leading
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(target.name)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(BB.textPrimary)
+                            .lineLimit(1)
+                        Text(subtitle)
+                            .font(BBFont.caption)
+                            .foregroundStyle(BB.textSecondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
                 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(target.name), \(subtitle)")
+                .accessibilityValue(hidden ? "Hidden" : "Shown")
+                .accessibilityAction(named: "Move up") { onMove(-1) }
+                .accessibilityAction(named: "Move down") { onMove(1) }
                 Spacer(minLength: 8)
-                BBSwitch(isOn: Binding(get: { !hidden }, set: { _ in onToggle() }))
+                BBSwitch(isOn: Binding(get: { !hidden }, set: { _ in onToggle() }),
+                         label: "Show \(target.name) in the picker")
             }
             .padding(EdgeInsets(top: 8, leading: 6, bottom: 8, trailing: 10))
             .opacity(hidden ? 0.55 : 1)
@@ -552,6 +1277,8 @@ private struct CatalogRow: View {
             return "Private window"
         }
         if case .chromeProfile = target.kind {
+            // Profiles of other browsers carry the browser name in the subtitle.
+            guard target.bundleID == ChromiumBrowser.chrome.bundleID else { return target.subtitle ?? "Profile" }
             return target.subtitle.map { "Chrome · \($0)" } ?? "Chrome profile"
         }
         return "Web browser"
@@ -581,7 +1308,8 @@ private struct PrivateOptInRow: View {
                     .truncationMode(.tail)
             }
             Spacer(minLength: 8)
-            BBSwitch(isOn: Binding(get: { enabled }, set: { _ in onToggle() }))
+            BBSwitch(isOn: Binding(get: { enabled }, set: { _ in onToggle() }),
+                     label: "Add \(base.name) \(dialect) to the picker")
         }
         .padding(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 10))
     }
@@ -612,9 +1340,10 @@ private struct GripDots: View {
     }
 }
 
-// MARK: - Modifier segmented control (⌘ ⌥ ⌃ ⇧)
+// MARK: - Modifier segmented control (⌘ ⌥ ⇧)
 // The trigger-key chooser for "ask only when I hold a key". Styled from the
 // tokens so the on-state reads as BrowBro Blue, not the system accent.
+// No ⌃: Control-click is a secondary click, so the link never arrives.
 
 private struct ModifierPicker: View {
     @Binding var selection: TriggerModifier
@@ -641,11 +1370,121 @@ private struct ModifierPicker: View {
                         }
                 }
                 .buttonStyle(.plain)
+                // The glyph alone reads as a symbol name, and the selected
+                // segment is only told apart by color.
+                .accessibilityLabel(mod.name)
+                .accessibilityAddTraits(on ? .isSelected : [])
                 .cursor(.pointingHand)
                 .help(mod.name)
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Trigger key")
         .animation(BBMotion.easeOut(BBMotion.instant), value: selection)
+    }
+}
+
+// MARK: - Sidebar pages
+
+/// The Settings sidebar, in the style of System Settings.
+enum SettingsPage: String, CaseIterable, Identifiable {
+    case general, browsers, picker, rules, links, sync, about
+
+    var id: String { rawValue }
+
+    /// The pages this build has (no sync in the Mac App Store build).
+    static var available: [SettingsPage] {
+        #if APPSTORE
+        allCases.filter { $0 != .sync }
+        #else
+        allCases
+        #endif
+    }
+
+    var title: String {
+        switch self {
+        case .general: "General"
+        case .browsers: "Browsers & Profiles"
+        case .picker: "Picker"
+        case .rules: "Rules"
+        case .links: "Link Cleanup"
+        case .sync: "Sync & Backup"
+        case .about: "About"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .general: "gearshape.fill"
+        case .browsers: "globe"
+        case .picker: "square.grid.2x2.fill"
+        case .rules: "arrow.triangle.branch"
+        case .links: "link"
+        case .sync: "arrow.triangle.2.circlepath"
+        case .about: "info.circle.fill"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .general: .gray
+        case .browsers: .blue
+        case .picker: .purple
+        case .rules: .orange
+        case .links: .green
+        case .sync: .teal
+        case .about: .gray
+        }
+    }
+}
+
+/// The page list down the left, under the window's traffic lights.
+private struct SettingsSidebar: View {
+    @Binding var selection: SettingsPage
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(SettingsPage.available) { page in
+                SettingsSidebarRow(page: page, isSelected: page == selection) {
+                    selection = page
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 52)            // clear of the traffic lights
+        .padding(.horizontal, 10)
+        .frame(width: 200)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(.regularMaterial)
+    }
+}
+
+private struct SettingsSidebarRow: View {
+    let page: SettingsPage
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: page.symbol)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 22, height: 22)
+                    .background(page.tint.gradient, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                Text(page.title)
+                    .font(.system(size: 13))
+                    .foregroundStyle(isSelected ? Color.white : BB.textPrimary)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+            .background(isSelected ? Color.accentColor : .clear,
+                        in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 }
 
@@ -719,16 +1558,19 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             // Explicitly full-size content with the system title hidden: the
             // view draws its own header (per the design), so the AppKit title
             // can never overlap the scrolled content.
-            window.styleMask = [.titled, .closable, .fullSizeContentView]
+            window.styleMask = [.titled, .closable, .resizable, .fullSizeContentView]
             window.titlebarAppearsTransparent = true
             window.titleVisibility = .hidden
             window.title = "BrowBro Settings"   // Mission Control / accessibility
             window.isRestorable = false         // never resurrect behind the picker
             window.isReleasedWhenClosed = false
-            window.standardWindowButton(.miniaturizeButton)?.isHidden = true
-            window.standardWindowButton(.zoomButton)?.isHidden = true
             window.delegate = self
+            // Let the user resize freely above the view's minimum; remember
+            // the size and place between launches.
+            hosting.sizingOptions = [.minSize]
+            window.setContentSize(NSSize(width: 780, height: 620))
             window.center()
+            window.setFrameAutosaveName("BrowBroSettings")
             self.window = window
         }
         NSApp.activate(ignoringOtherApps: true)
@@ -741,11 +1583,64 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     }
 }
 
+/// Live reorder while dragging over rule rows.
+private struct RuleDropDelegate: DropDelegate {
+    let ruleID: UUID
+    @Binding var draggingID: UUID?
+    let store: RuleStore
+
+    func dropEntered(info: DropInfo) {
+        guard let draggingID, draggingID != ruleID else { return }
+        MainActor.assumeIsolated {
+            store.move(draggingID, over: ruleID)
+        }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        draggingID = nil
+        return true
+    }
+}
+
+/// Ends a catalog drag that never reaches `performDrop` — released outside the
+/// list or over another app, or cancelled with Esc. SwiftUI reports none of
+/// those, so this watches the hardware instead: once the primary button is up,
+/// the drag is over, whatever happened to it.
+@MainActor
+private enum DragEndWatcher {
+    private static var task: Task<Void, Never>?
+
+    static func watch(onEnd: @escaping @MainActor () -> Void) {
+        task?.cancel()
+        task = Task { @MainActor in
+            while NSEvent.pressedMouseButtons & 1 != 0 {
+                try? await Task.sleep(for: .milliseconds(100))
+                if Task.isCancelled { return }
+            }
+            onEnd()
+        }
+    }
+}
+
 /// Live reorder while dragging over rows.
 private struct CatalogDropDelegate: DropDelegate {
     let targetID: String
     @Binding var draggingID: String?
     let catalog: TargetCatalog
+
+    /// Only reorders that started in this list: a drag of ours carries one of
+    /// the catalog's target ids and has set `draggingID` (cleared when it ends).
+    /// Text dragged in from anywhere else has neither.
+    func validateDrop(info: DropInfo) -> Bool {
+        guard let draggingID, info.hasItemsConforming(to: [.plainText]) else { return false }
+        return MainActor.assumeIsolated {
+            catalog.all.contains { $0.id == draggingID }
+        }
+    }
 
     func dropEntered(info: DropInfo) {
         guard let draggingID, draggingID != targetID else { return }
@@ -762,5 +1657,140 @@ private struct CatalogDropDelegate: DropDelegate {
     func performDrop(info: DropInfo) -> Bool {
         draggingID = nil
         return true
+    }
+}
+
+/// Apps with a Dock presence right now, by name (BrowBro itself excluded).
+@MainActor
+private func runningRegularApps() -> [(bundleID: String, name: String)] {
+    var seen = Set<String>()
+    return NSWorkspace.shared.runningApplications
+        .filter { $0.activationPolicy == .regular && $0.bundleIdentifier != Bundle.main.bundleIdentifier }
+        .compactMap { app -> (bundleID: String, name: String)? in
+            guard let id = app.bundleIdentifier, let name = app.localizedName,
+                  seen.insert(id).inserted else { return nil }
+            return (id, name)
+        }
+        .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+}
+
+/// Settings → Test a link: runs a pasted link through the same cleanup and
+/// rules a real click gets, and says what would happen. Nothing is opened.
+private struct LinkTester: View {
+    let catalog: TargetCatalog
+    @State private var input = ""
+    @State private var source: (bundleID: String, name: String)?
+    @State private var expanded: URL?
+    @State private var expanding = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            TextField("Paste a link", text: $input)
+                .font(BBFont.url)
+                .textFieldStyle(.plain)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .background(BB.fillQuiet, in: RoundedRectangle(cornerRadius: BB.radiusSM, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: BB.radiusSM, style: .continuous)
+                        .strokeBorder(BB.borderHairline, lineWidth: BB.hairline))
+            HStack(spacing: 4) {
+                Text("As if clicked in")
+                    .font(BBFont.caption)
+                    .foregroundStyle(BB.textTertiary)
+                Menu {
+                    Button("Any app") { source = nil }
+                    Divider()
+                    ForEach(runningRegularApps(), id: \.bundleID) { app in
+                        Button(app.name) { source = app }
+                    }
+                } label: {
+                    Text(source?.name ?? "Any app").font(BBFont.caption)
+                }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                Spacer(minLength: 0)
+            }
+            if let report {
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(Array(report.lines.enumerated()), id: \.offset) { _, line in
+                        Text(line)
+                            .font(BBFont.rowSub)
+                            .foregroundStyle(BB.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Text(report.outcome)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(BB.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .textSelection(.enabled)
+            }
+        }
+        .padding(EdgeInsets(top: 10, leading: 12, bottom: 12, trailing: 12))
+        .task(id: input) { await expandIfNeeded() }
+    }
+
+    private var parsed: URL? {
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let withScheme = trimmed.contains("://") ? trimmed : "https://" + trimmed
+        guard let url = URL(string: withScheme), url.host != nil else { return nil }
+        return url
+    }
+
+    private var report: (lines: [String], outcome: String)? {
+        guard !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        guard let url = parsed, LinkPolicy.isRoutable(url) else {
+            return ([], "Not a web link, so BrowBro wouldn't open it.")
+        }
+        let options = LinkPipeline.Options.current
+        var lines: [String] = []
+        let first = LinkPipeline.transform(url, options: options)
+        lines += first.steps
+        var final = first.url
+        if Preferences.expandShortLinks, ShortLinkResolver.isShortLink(first.url) {
+            if expanding {
+                lines.append("Expanding short link…")
+            } else if let expanded, expanded != first.url {
+                lines.append("Expanded short link → \(expanded.host ?? "")")
+                let second = LinkPipeline.transform(expanded, options: options)
+                lines += second.steps
+                final = second.url
+            } else {
+                lines.append("Short link couldn't be expanded; used as is")
+            }
+        } else if ShortLinkResolver.isShortLink(first.url) {
+            lines.append("Short link (turn on \u{201C}Expand short links\u{201D} to route by where it goes)")
+        }
+        if final != url { lines.append("Opens as \(final.absoluteString)") }
+
+        if let rule = RuleStore.shared.match(final, sourceBundleID: source?.bundleID) {
+            let target = catalog.all.first { $0.id == rule.targetID }
+                ?? LaunchTarget.installedApp(forTargetID: rule.targetID)
+            let what = [rule.pattern.isEmpty ? nil : rule.pattern,
+                        rule.sourceName.map { "from \($0)" }].compactMap { $0 }.joined(separator: " ")
+            return (lines, "Rule \u{201C}\(what)\u{201D} opens it in \(target?.name ?? "a missing target") without asking.")
+        }
+        if Preferences.requireModifierForPicker {
+            let plain = catalog.plainClickTarget()?.name ?? "the plain-click browser"
+            return (lines, "No rule matches: a plain click opens it in \(plain); holding \(Preferences.triggerModifier.symbol) shows the picker.")
+        }
+        return (lines, "No rule matches: BrowBro shows the picker.")
+    }
+
+    private func expandIfNeeded() async {
+        expanded = nil
+        guard Preferences.expandShortLinks, let url = parsed else { return }
+        let first = LinkPipeline.transform(url, options: .current).url
+        guard ShortLinkResolver.isShortLink(first) else { return }
+        // Wait for typing to pause before contacting the shortener.
+        try? await Task.sleep(for: .milliseconds(500))
+        guard !Task.isCancelled else { return }
+        expanding = true
+        let result = await ShortLinkResolver.resolve(first)
+        guard !Task.isCancelled else { return }
+        expanded = result
+        expanding = false
     }
 }
