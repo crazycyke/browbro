@@ -1,52 +1,106 @@
-# browbro
-BowBro is a macos application that let's the user select the browser they want to use to open a link from the web.
+# BrowBro (fork)
+
+BrowBro is a macOS menu-bar app that sits in front of your browsers. Click a link anywhere
+(Slack, Mail, Messages, a terminal) and a small picker appears at the cursor, so the link
+opens in the browser or Chrome profile you choose. Rules can skip the picker entirely for
+sites you always open in the same place.
+
+> **This is a downstream fork** of [Tiago Moraes's BrowBro](https://github.com/tiagomoraes/browbro),
+> maintained at [crazycyke/browbro](https://github.com/crazycyke/browbro). It adds rules,
+> link cleanup, settings sync and more (see below). Report problems with this version here,
+> not to the original project. The original's signed DMG, Homebrew cask and Mac App Store
+> listing install Tiago's version, not this one.
+
+## What it does
+
+**Picking a browser**
+- A keyboard-first picker at the cursor: press a number or your own key per browser, or click.
+- Browsers and their profiles side by side: Chrome, Brave, Edge and Vivaldi profiles, plus
+  private / incognito windows if you want them.
+- Hold ⇧ while choosing to open the link in the background, without bringing the browser forward.
+- Copy the link from the picker instead of opening it (⌘C or the copy button).
+- "Ask only when I hold a key": plain clicks go straight to your usual browser; hold ⌥ (or ⌘ / ⇧)
+  to get the picker.
+- Opens on the Space and display you're looking at, instead of jumping to another desktop.
+- "Next link only" from the menu bar: send just the next link somewhere else.
+
+**Rules**
+- Always open matching links in a chosen browser or profile, e.g. `meet.google.com` → Chrome Work.
+- Match by site (subdomains, ports and paths), by the app the link came from (e.g. everything
+  from Slack → Chrome Work), or both.
+- Rules can open other apps too, such as Zoom or Spotify links in their own apps.
+- **Test a link** in Settings shows what would happen to a link, without opening it.
+
+**Link cleanup**
+- Removes tracking parameters (`utm_*`, `fbclid`, `gclid` and similar).
+- Unwraps redirect links from Google, Outlook Safe Links, Facebook, YouTube, Slack, Proofpoint
+  and others, so rules see the real site.
+- Optionally expands short links (bit.ly, t.co, lnkd.in, …) and upgrades `http://` to `https://`.
+- Rewrites: open one site as another, e.g. `x.com` → `xcancel.com`.
+
+**Moving between Macs**
+- Export your settings to a file and import it on another Mac.
+- Or sync through a folder in iCloud Drive, OneDrive, Google Drive or Dropbox; the most
+  recent change wins.
+
+Everything happens on your Mac. The only network request BrowBro makes for a link is short-link
+expansion, which is off by default.
 
 ## Install
 
-Requires macOS 14 (Sonoma) or later.
+Requires an Apple silicon Mac and macOS 14 (Sonoma) or later.
 
-**Download the DMG** from the [latest release](https://github.com/tiagomoraes/browbro/releases/latest)
-and drag BrowBro into Applications.
+### Download a release
 
-**Or with Homebrew:**
+1. Download `BrowBro-<version>.zip` from the
+   [latest release](https://github.com/crazycyke/browbro/releases/latest) and unzip it.
+2. Move **BrowBro.app** to **Applications**.
+3. Open it. This build isn't notarised by Apple, so macOS blocks it the first time:
+   open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+   (Or, in Terminal: `xattr -dr com.apple.quarantine /Applications/BrowBro.app`.)
+
+Release builds don't update themselves. To update, download the new release and replace the app;
+your settings are kept.
+
+### Build from source
+
+You need Apple's Command Line Tools (`xcode-select --install`).
 
 ```sh
-brew install --cask tiagomoraes/browbro/browbro
+git clone https://github.com/crazycyke/browbro.git
+cd browbro
+./build.sh
 ```
 
-BrowBro is signed with an Apple Developer ID and notarized by Apple, so it opens on first
-launch with no warning to click past. macOS will ask once for permission to read other apps'
-data — that's how BrowBro finds your Chrome profiles.
+`build.sh` compiles BrowBro, installs it to `/Applications` and starts it. On a Mac without
+Xcode it builds with the Command Line Tools (ad-hoc signed, no auto-updates). With Xcode
+installed it uses `xcodebuild` instead, which also needs [XcodeGen](https://github.com/yonaskolb/XcodeGen)
+(`brew install xcodegen`) and an Apple development signing identity.
 
-**Also on the Mac App Store:** [Download on the Mac App Store](https://apps.apple.com/us/app/browbro/id6806885539).
-Same app, sandboxed, updated by the store. For Chrome profiles it asks you to pick Chrome's
-folder once in an open panel (Settings → Grant access…). Switching between the two builds
-works, but settings and permissions start over. See [docs/MAS.md](docs/MAS.md) for what differs.
+`develop` is the default branch and has the latest changes; `main` holds released versions.
 
-## Updating
+## First run
 
-BrowBro updates itself. From **Settings → Updates** you can hit **Check Now** or leave
-**Automatically check for updates** on, and the menu-bar dropdown has a **Check for
-Updates…** item too. Updates (powered by [Sparkle](https://sparkle-project.org)) are
-signature-verified and installed in place. Homebrew users can also just
-`brew upgrade --cask browbro`. See [docs/UPDATES.md](docs/UPDATES.md) for how releases are
-signed and published.
+1. BrowBro offers to become your default browser. You can undo this at any time from
+   Settings → General ("Restore previous browser").
+2. To see Chrome, Brave, Edge or Vivaldi profiles, grant access to that browser's folder in
+   Settings → Browsers & Profiles. BrowBro reads only that folder, not your whole disk.
+3. Arrange the picker in Settings → Picker, and add rules in Settings → Rules.
 
-A separate Mac App Store binary (`BrowBroMAS`) is sandboxed and does not include
-Sparkle — the store updates that copy. See [docs/MAS.md](docs/MAS.md).
-
-## Website
-
-The marketing site lives in [`site/`](site/): a self-contained static site (no build
-step) that mirrors the app's design system. It's published to GitHub Pages at
-**[browbro.tiagomoraes.cloud](https://browbro.tiagomoraes.cloud)** by the
-[`deploy-pages`](.github/workflows/deploy-pages.yml) workflow on every push to `main`
-that touches `site/`. To preview locally: `cd site && python3 -m http.server` then open
-the printed URL.
+Setting up a second Mac? Use Settings → Sync & Backup. The default browser and folder access
+are set up separately on each Mac.
 
 ## Contributing
 
-Contributions are welcome! Active development happens on the `develop` branch. `main` is
-reserved for tagged releases. Please read [CONTRIBUTING.md](CONTRIBUTING.md) for the branching
-model, naming conventions, and release process, and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
-before opening an issue or pull request.
+Work happens on `develop`; `main` is for releases. See [CONTRIBUTING.md](CONTRIBUTING.md) and
+[CHANGELOG.md](CHANGELOG.md). `scripts/check-links.sh` runs the link-handling self-checks.
+
+The original project's Mac App Store target (`BrowBroMAS`), Sparkle updates and marketing site
+([`site/`](site/)) are still in the repo but aren't used for this fork's releases. See
+[docs/MAS.md](docs/MAS.md) and [docs/UPDATES.md](docs/UPDATES.md) for how they work.
+
+## Credits and licence
+
+BrowBro was created by [Tiago Moraes](https://github.com/tiagomoraes/browbro). This fork builds
+on that work. The short-link domain list is based on [Finicky](https://github.com/johnste/finicky)'s.
+MIT licence; see [LICENSE](LICENSE).
