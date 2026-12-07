@@ -45,6 +45,45 @@ final class PickerViewModel {
     var onOpenSettings: (() -> Void)?
     /// ⌘-click: remember this site → target as a rule, then open it.
     var onMakeRule: ((LaunchTarget) -> Void)?
+    /// Right-click → "Always Open Links from <app> Here": a source-app rule, then open.
+    var onMakeSourceRule: ((LaunchTarget) -> Void)?
+
+    // MARK: Right-click menu
+
+    /// The site a "Always Open … Here" rule would cover: the host without "www.".
+    var ruleSite: String? {
+        guard ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+              var host = url.host?.lowercased(), !host.isEmpty else { return nil }
+        if host.hasPrefix("www.") { host.removeFirst(4) }
+        return host
+    }
+
+    /// The private-window version of a target, when its browser has one and
+    /// it isn't private already. Not added to the picker; opened directly.
+    func privateVariant(at index: Int) -> LaunchTarget? {
+        guard targets.indices.contains(index) else { return nil }
+        let t = targets[index]
+        guard !t.isPrivate, let capability = PrivateWindow.capability(for: t.bundleID) else { return nil }
+        return LaunchTarget(id: "private:\(t.id)", name: "\(t.name) \(capability.dialect)",
+                            subtitle: t.subtitle, appURL: t.appURL, bundleID: t.bundleID,
+                            kind: t.kind, colorARGB: t.colorARGB,
+                            privateFlag: capability.flag, pictureURL: t.pictureURL)
+    }
+
+    func openPrivate(at index: Int) {
+        guard let variant = privateVariant(at: index) else { return }
+        onCommit?(variant, false)
+    }
+
+    func makeSiteRule(at index: Int) {
+        guard targets.indices.contains(index), ruleSite != nil else { return }
+        onMakeRule?(targets[index])
+    }
+
+    func makeSourceRule(at index: Int) {
+        guard targets.indices.contains(index), source?.bundleID != nil else { return }
+        onMakeSourceRule?(targets[index])
+    }
 
     /// The content changed size (the shortcuts card opened or closed).
     var onResize: (() -> Void)?

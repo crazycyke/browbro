@@ -86,5 +86,16 @@ check("knows bit.ly", ShortLinkResolver.isShortLink(u("https://bit.ly/abc")), tr
 check("knows a subdomain of a shortener", ShortLinkResolver.isShortLink(u("https://go.t.co/x")), true)
 check("ordinary site isn't a short link", ShortLinkResolver.isShortLink(u("https://example.com/bit.ly")), false)
 
+// LinkFinder: links from the clipboard or a selection
+check("finds a plain link", LinkFinder.firstLink(in: "https://example.com/a?b=1")?.absoluteString, "https://example.com/a?b=1")
+check("trims whitespace", LinkFinder.firstLink(in: "  https://example.com/x \n")?.absoluteString, "https://example.com/x")
+check("finds a link inside text", LinkFinder.firstLink(in: "see https://example.com/doc for details")?.absoluteString, "https://example.com/doc")
+check("bare domain becomes http", LinkFinder.firstLink(in: "example.com/page")?.host, "example.com")
+check("mailto is not a web link", LinkFinder.firstLink(in: "mailto:someone@example.com"), nil)
+check("file URL is not a web link", LinkFinder.firstLink(in: "file:///etc/passwd"), nil)
+check("javascript is not a web link", LinkFinder.firstLink(in: "javascript:alert(1)"), nil)
+check("plain words have no link", LinkFinder.firstLink(in: "hello there"), nil)
+check("empty text has no link", LinkFinder.firstLink(in: "   "), nil)
+
 print(failures == 0 ? "all passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)
