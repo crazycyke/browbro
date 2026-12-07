@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Settings → About this version** replaces "Support the project". It says this build
   is a downstream fork and links both the fork and the original repo, without donation
   links.
+- **Menu bar: "BrowBro on GitHub ↗"** replaces "Support BrowBro ♥" and opens this fork's
+  repo instead of the original project's donation page.
 
 ## [0.2.0] - 2026-12-07
 

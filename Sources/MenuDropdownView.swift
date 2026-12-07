@@ -122,12 +122,13 @@ struct MenuDropdownView: View {
             }
             #endif
 
-            MenuRow(title: BBLinks.supportMenuTitle.title, shortcut: BBLinks.supportMenuTitle.glyph) {
+            // This build is a fork: link its repo, not the original's donation page.
+            MenuRow(title: "BrowBro on GitHub", shortcut: "\u{2197}") {   // ↗
                 closeMenuWindow()
                 // Self-initiated opens route back through BrowBro without a
                 // fresh willBecomeActive; snapshot the z-order here instead.
                 SettingsWindowController.shared.captureOrderSnapshot()
-                NSWorkspace.shared.open(BBLinks.supportPage)
+                NSWorkspace.shared.open(BBLinks.forkRepo)
             }
 
             MenuSeparator()

@@ -98,27 +98,6 @@ enum BBLinks {
     static let forkRepo = URL(string: "https://github.com/crazycyke/browbro")!
     /// Trailing slash on purpose: the slashless form answers with a 301.
     static let privacy = URL(string: "https://browbro.tiagomoraes.cloud/privacy/")!
-    /// Direct builds send "Support" to the donation block. The Mac App Store
-    /// build must not steer people to a payment page (guideline 3.1.1), so it
-    /// opens the repo instead — under a neutral "BrowBro on GitHub" label, since
-    /// the repo page itself carries a Sponsor button (`supportMenuTitle`).
-    static let supportPage: URL = {
-        #if APPSTORE
-        repo
-        #else
-        URL(string: "https://browbro.tiagomoraes.cloud/#support")!
-        #endif
-    }()
-
-    /// The dropdown row that opens `supportPage`, and its trailing glyph. No
-    /// heart in the store build: it's a project link there, not a donation ask.
-    static let supportMenuTitle: (title: String, glyph: String) = {
-        #if APPSTORE
-        ("BrowBro on GitHub", "\u{2197}")   // ↗
-        #else
-        ("Support BrowBro", "\u{2665}")     // ♥
-        #endif
-    }()
 }
 
 // MARK: - Menu-bar status item glyph
