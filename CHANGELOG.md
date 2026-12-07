@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Open in the background.** Hold ⇧ while choosing in the picker (Return, a key, or a
   click) and the link opens without bringing the browser to the front. If ⇧ is your
   "hold a key" trigger, use ⌥ instead.
+- **Test a link** (Settings). Paste a link, optionally pick the app it came from, and see
+  each cleanup step, the final link and which rule would handle it. Nothing is opened.
 - **Remove tracking from links** (Settings → Link cleanup, on by default). `utm_*`,
   `fbclid`, `gclid`, `msclkid` and similar parameters are stripped before a link is
   recorded, matched against rules, shown or opened.
