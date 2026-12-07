@@ -48,6 +48,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   profiles, and opens a link in the profile you choose. Microsoft Edge and Vivaldi profiles
   work the same way. Grant access to each browser's data folder once, in Settings. The Mac
   App Store build keeps one security-scoped bookmark per browser.
+- **Open the link on a currently visible Space** (on by default). If the browser's
+  last-used window is on a hidden desktop, BrowBro uses a browser window you can
+  see, or opens a new window (Chromium and Firefox browsers), so macOS does not
+  switch desktops. When BrowBro may control the browser (Automation), it opens the
+  link in a specific visible window: a window on the display of the frontmost
+  window comes first, also when the browser would use a window on another display.
+  BrowBro asks once per browser for Automation, at the first link that needs it
+  (direct build only).
+- **Only on the current display** (off by default; asks to control your browsers
+  only when you turn it on). Limits the search to the display of the frontmost
+  window and opens a new window on that display. Works with Chromium-based browsers
+  (Chrome, Edge, Brave, …) and Safari. Firefox opens a new window as before. Direct
+  build only: the Mac App Store build opens a new window and does not script browsers.
 
 ### Removed
 
