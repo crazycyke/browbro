@@ -43,6 +43,9 @@ struct SettingsView: View {
     #if !APPSTORE
     @State private var sync = SettingsSync.shared
     #endif
+    #if !SPARKLE && !APPSTORE
+    @State private var releases = ReleaseCheck.shared
+    #endif
 
     @State private var draggingID: String?
     @State private var draggingRuleID: UUID?
@@ -93,6 +96,8 @@ struct SettingsView: View {
             behaviorGroup
             #if SPARKLE
             updatesGroup
+            #elseif !APPSTORE
+            releasesGroup
             #endif
         case .browsers:
             ForEach(ChromeAccess.installedBrowsers, id: \.bundleID) { browser in
@@ -689,6 +694,53 @@ struct SettingsView: View {
                              label: "Automatically check for updates")
                 })
         }
+    }
+    #endif
+
+    #if !SPARKLE && !APPSTORE
+    /// New versions of this fork are announced on GitHub, not installed in place.
+    private var releasesGroup: some View {
+        SettingsGroup(title: "Updates") {
+            SettingsRow(
+                leading: {
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(BB.iconSecondary)
+                },
+                label: releases.available.map { "BrowBro \($0.version) is available" } ?? "BrowBro \(ReleaseCheck.currentVersion)",
+                description: releaseStatus,
+                trailing: {
+                    if releases.available != nil {
+                        Button("Open on GitHub…") { releases.openRelease() }
+                            .buttonStyle(BBButtonStyle(variant: .primary, size: .sm))
+                    } else {
+                        Button(releases.checking ? "Checking…" : "Check Now") {
+                            Task { await releases.check() }
+                        }
+                        .buttonStyle(BBButtonStyle(variant: .secondary, size: .sm))
+                        .disabled(releases.checking)
+                    }
+                })
+            BBDivider().padding(.leading, 12)
+            SettingsRow(
+                label: "Check for new versions",
+                description: "When BrowBro starts and once a day, ask GitHub for the latest release. Nothing is downloaded.",
+                trailing: {
+                    BBSwitch(isOn: Binding(get: { releases.automatic }, set: { releases.automatic = $0 }),
+                             label: "Check for new versions")
+                })
+        }
+    }
+
+    private var releaseStatus: String {
+        if releases.available != nil {
+            return "Download it from the release page and replace the app in Applications. Your settings are kept."
+        }
+        if let error = releases.lastError { return error }
+        if let at = releases.lastChecked {
+            return "Up to date. Last checked \(at.formatted(date: .abbreviated, time: .shortened))."
+        }
+        return "Not checked yet."
     }
     #endif
 

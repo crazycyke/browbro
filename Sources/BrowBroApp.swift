@@ -40,12 +40,17 @@ struct BrowBroApp: App {
 private struct MenuBarGlyph: View {
     #if SPARKLE
     @State private var reminder = UpdateReminder.shared
+    #elseif !APPSTORE
+    @State private var releases = ReleaseCheck.shared
     #endif
 
     var body: some View {
         #if SPARKLE
         Image(nsImage: BBBrand.menuBarIcon(badged: reminder.pendingVersion != nil))
             .accessibilityLabel(reminder.pendingVersion != nil ? "BrowBro, update available" : "BrowBro")
+        #elseif !APPSTORE
+        Image(nsImage: BBBrand.menuBarIcon(badged: releases.available != nil))
+            .accessibilityLabel(releases.available != nil ? "BrowBro, update available" : "BrowBro")
         #else
         Image(nsImage: BBBrand.menuBarIcon())
             .accessibilityLabel("BrowBro")
