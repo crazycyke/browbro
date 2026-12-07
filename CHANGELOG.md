@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`si` is only removed on YouTube and Spotify**, where it's a share tag. On other sites
+  it can be a real setting, so it's now kept there.
+
 ### Added
 
 - **Right-click a browser in the picker** for more ways to open the link there: in the
@@ -16,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it in any app, and the link on the clipboard (or the first link in copied text) opens
   through BrowBro. The link is cleaned as usual and the picker always shows. Uses macOS's
   hot-key API, so no Accessibility permission is needed.
+- **Edit the tracking parameters** (Settings → Link Cleanup → Tracking parameters): add your
+  own (an exact name like `trk`, or a prefix like `hs_*`), optionally only on certain sites,
+  and switch any built-in one off. Synced and exported with your other settings. Test a
+  link shows which entry removed each parameter, e.g. "utm_source (utm_*)".
+- **More built-in tracking parameters:** `srsltid` (Google Shopping) and `_gl` (Google
+  Analytics linker).
 - **Open Link in BrowBro** in the Services menu: select a link, or text containing one, in
   any app and choose it from right-click → Services.
 

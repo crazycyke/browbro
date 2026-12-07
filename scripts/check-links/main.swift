@@ -44,7 +44,27 @@ check("keeps the fragment", cleaned("https://example.com/p?utm_source=x#section"
 check("leaves a clean link alone", cleaned("https://example.com/p?q=a%20b&page=2"), "https://example.com/p?q=a%20b&page=2")
 check("keeps other parameters' encoding", cleaned("https://example.com/s?q=a%2Bb%26c&utm_campaign=z"), "https://example.com/s?q=a%2Bb%26c")
 check("matches names case-insensitively", cleaned("https://example.com/?UTM_Source=x&FBCLID=y&a=1"), "https://example.com/?a=1")
-check("reports what it removed", LinkCleaner.clean(u("https://a.com/?utm_source=x&si=1&k=v")).removed, ["utm_source", "si"])
+check("reports what it removed", LinkCleaner.clean(u("https://a.com/?utm_source=x&fbclid=1&k=v")).removed, ["utm_source", "fbclid"])
+check("reports the entry that removed it", LinkCleaner.clean(u("https://a.com/?utm_source=x&fbclid=1")).by, ["utm_*", "fbclid"])
+check("si is removed on YouTube", cleaned("https://www.youtube.com/watch?v=abc&si=xyz"), "https://www.youtube.com/watch?v=abc")
+check("si is removed on youtu.be", cleaned("https://youtu.be/abc?si=xyz"), "https://youtu.be/abc")
+check("si is kept on other sites", cleaned("https://example.com/?si=1&k=v"), "https://example.com/?si=1&k=v")
+check("new built-ins: srsltid and _gl", cleaned("https://shop.example/p?srsltid=a&_gl=b&id=1"), "https://shop.example/p?id=1")
+
+// Tracking: the user's own entries and switched-off built-ins
+func cleaned(_ s: String, _ config: TrackingConfig) -> String { LinkCleaner.clean(u(s), config: config).url.absoluteString }
+let custom = TrackingConfig(custom: [TrackingParameter(name: "trk"), TrackingParameter(name: "HS_*"),
+                                     TrackingParameter(name: "ref", sites: "news.example, blog.example")])
+check("custom exact name", cleaned("https://a.com/?trk=1&k=v", custom), "https://a.com/?k=v")
+check("custom prefix, any case", cleaned("https://a.com/?hs_ctx=1&Hs_Id=2&k=v", custom), "https://a.com/?k=v")
+check("custom site entry applies on that site", cleaned("https://news.example/x?ref=home", custom), "https://news.example/x")
+check("custom site entry applies on a subdomain", cleaned("https://m.blog.example/x?ref=home", custom), "https://m.blog.example/x")
+check("custom site entry is kept elsewhere", cleaned("https://other.example/x?ref=home", custom), "https://other.example/x?ref=home")
+check("a lookalike host doesn't count as the site", cleaned("https://evilnews.example/x?ref=1", custom), "https://evilnews.example/x?ref=1")
+check("switched-off custom entry is kept", cleaned("https://a.com/?trk=1", TrackingConfig(custom: [TrackingParameter(name: "trk", enabled: false)])), "https://a.com/?trk=1")
+check("switched-off built-in is kept", cleaned("https://a.com/?fbclid=1&utm_source=x", TrackingConfig(disabledBuiltIns: ["fbclid"])), "https://a.com/?fbclid=1")
+check("an empty custom entry removes nothing", cleaned("https://a.com/?k=v", TrackingConfig(custom: [TrackingParameter(name: " * ")])), "https://a.com/?k=v")
+check("custom entries survive JSON", (try? JSONDecoder().decode([TrackingParameter].self, from: JSONEncoder().encode(custom.custom)))?.map(\.name), ["trk", "HS_*", "ref"])
 check("ignores non-web links", cleaned("file:///tmp/a.html?utm_source=x"), "file:///tmp/a.html?utm_source=x")
 check("keeps a parameter that only looks similar", cleaned("https://a.com/?utmost=1&sid=2"), "https://a.com/?utmost=1&sid=2")
 

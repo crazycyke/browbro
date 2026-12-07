@@ -39,7 +39,8 @@ sites you always open in the same place.
 - **Test a link** in Settings shows what would happen to a link, without opening it.
 
 **Link cleanup**
-- Removes tracking parameters (`utm_*`, `fbclid`, `gclid` and similar).
+- Removes tracking parameters (`utm_*`, `fbclid`, `gclid` and similar). The list is yours to
+  edit: switch built-in entries off, or add your own, for every site or only some.
 - Unwraps redirect links from Google, Outlook Safe Links, Facebook, YouTube, Slack, Proofpoint
   and others, so rules see the real site.
 - Optionally expands short links (bit.ly, t.co, lnkd.in, …) and upgrades `http://` to `https://`.
