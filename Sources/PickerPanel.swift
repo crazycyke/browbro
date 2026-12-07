@@ -151,11 +151,14 @@ final class PickerController {
         }
 
         let style = PickerView.effectiveStyle(Preferences.pickerStyle, count: targets.count)
+        if style == .row { model.columns = RowStrip.columns(for: targets.count) }
         let hosting = NSHostingView(rootView: PickerView(model: model, style: style))
         var size = hosting.fittingSize
         switch style {
         case .list: size.width = 360
-        case .ring: size = NSSize(width: RingPicker.diameter, height: RingPicker.diameter)
+        case .ring:
+            let d = RingPicker.diameter(for: targets.count)
+            size = NSSize(width: d, height: d)
         case .row: break
         }
         if size.height < 60 { size.height = 120 }   // defensive: layout not ready
@@ -189,7 +192,8 @@ final class PickerController {
                 var fit = hosting.fittingSize
                 if style == .list { fit.width = 360 }
                 if style == .ring && !model.showingHelp {
-                    fit = NSSize(width: RingPicker.diameter, height: RingPicker.diameter)
+                    let d = RingPicker.diameter(for: model.targets.count)
+                    fit = NSSize(width: d, height: d)
                 }
                 var frame = panel.frame
                 if style == .ring {
