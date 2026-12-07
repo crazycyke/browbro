@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-07
+
 ### Added
 
 - **Rules by source app.** Each rule has a "From" menu: any app, a running app, or one
@@ -43,6 +45,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Settings has a sidebar**, like System Settings, instead of one long page: General,
+  Browsers & Profiles, Picker, Rules, Link Cleanup, Sync & Backup and About. The window
+  can be resized and remembers its size, place and last page.
+- **README** describes this fork: what it adds, how to install a release or build from
+  source, and first-run setup.
 - **Settings → About this version** replaces "Support the project". It says this build
   is a downstream fork and links both the fork and the original repo, without donation
   links.
@@ -255,7 +262,8 @@ yet notarized, so the first launch needs a manual "Open Anyway" (see the release
 - Marketing website (static, in `site/`) published to GitHub Pages at browbro.tiagomoraes.cloud.
 - Project scaffolding: Gitflow branching model, contribution guidelines, issue/PR templates.
 
-[Unreleased]: https://github.com/tiagomoraes/browbro/compare/v0.1.5...HEAD
+[Unreleased]: https://github.com/crazycyke/browbro/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/crazycyke/browbro/releases/tag/v0.3.0
 [0.1.5]: https://github.com/tiagomoraes/browbro/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/tiagomoraes/browbro/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/tiagomoraes/browbro/compare/v0.1.2...v0.1.3
