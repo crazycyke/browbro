@@ -32,6 +32,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Remove tracking from links** (Settings → Link cleanup, on by default). `utm_*`,
   `fbclid`, `gclid`, `msclkid` and similar parameters are stripped before a link is
   recorded, matched against rules, shown or opened.
+- **Move & sync settings** (Settings). "Export…" saves your settings to one readable
+  file, `BrowBro Settings.json`; "Import…" on another Mac replaces its settings with the
+  file's. "Sync through a folder" keeps that file in a folder you choose in iCloud Drive,
+  OneDrive, Google Drive or Dropbox: changes are written a couple of seconds after you
+  make them, the folder is checked every 30 seconds and whenever Settings opens, and the
+  most recent change wins. Rules, rewrites, link cleanup, the picker's order, visibility
+  and keys, private windows and behavior travel; the default browser, login item,
+  browser-folder access and history stay on each Mac. Not in the Mac App Store build.
 
 ### Changed
 
