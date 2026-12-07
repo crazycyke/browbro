@@ -13,7 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   side by side, wrapping after 6; the highlighted one's account shows underneath) or
   **Ring** (named icons in a circle around the cursor, growing with the number of targets;
   more than 12 show as a row). Names are shown on every tile so similar profiles, such as
-  one Chrome profile per client, are easy to tell apart.
+  one Chrome profile per client, are easy to tell apart. In the ring the icons sit near the
+  rim so their names stay clear of the link in the middle. Settings shows a small preview
+  of each style to choose from.
 - **Settings and shortcuts from the picker.** The picker header has ⚙ (also ⌘,) to open
   Settings and **?** (also the ? key) for a card listing the picker's keys.
 - **⌘-click a browser in the picker** to open the link there and always open that site
