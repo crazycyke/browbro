@@ -17,6 +17,11 @@ struct URLRule: Identifiable, Codable, Equatable, Hashable {
     /// app isn't running.
     var sourceName: String?
 
+    /// `targetID` for "Ask every time": the rule shows the picker instead of
+    /// opening a browser, even in hold-a-key mode.
+    static let askTargetID = "picker"
+    var asks: Bool { targetID == Self.askTargetID }
+
     init(id: UUID = UUID(), pattern: String, targetID: String, enabled: Bool = true,
          sourceBundleID: String? = nil, sourceName: String? = nil) {
         self.id = id

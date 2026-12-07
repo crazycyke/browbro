@@ -16,7 +16,9 @@ sites you always open in the same place.
 ## What it does
 
 **Picking a browser**
-- A keyboard-first picker at the cursor: press a number or your own key per browser, or click.
+- A keyboard-first picker at the cursor, as a list, a row of icons or a ring around the cursor:
+  press a number or your own key per browser, or click. Press **?** for all the shortcuts.
+- ⌘-click a browser in the picker to always open that site there.
 - Browsers and their profiles side by side: Chrome, Brave, Edge and Vivaldi profiles, plus
   private / incognito windows if you want them.
 - Hold ⇧ while choosing to open the link in the background, without bringing the browser forward.
@@ -29,7 +31,7 @@ sites you always open in the same place.
 **Rules**
 - Always open matching links in a chosen browser or profile, e.g. `meet.google.com` → Chrome Work.
 - Match by site (subdomains, ports and paths), by the app the link came from (e.g. everything
-  from Slack → Chrome Work), or both.
+  from Slack → Chrome Work), or both. A rule can also "ask every time", showing the picker.
 - Rules can open other apps too, such as Zoom or Spotify links in their own apps.
 - **Test a link** in Settings shows what would happen to a link, without opening it.
 

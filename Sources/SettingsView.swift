@@ -35,6 +35,7 @@ struct SettingsView: View {
     @AppStorage(Preferences.privateWindowsEnabledKey) private var privateWindowsEnabled = false
     @AppStorage(Preferences.openInCurrentSpaceKey) private var openInCurrentSpace = true
     @AppStorage(Preferences.currentDisplayOnlyKey) private var currentDisplayOnly = false
+    @AppStorage(Preferences.pickerStyleKey) private var pickerStyle: PickerStyle = .list
     @State private var automationHint = false
     /// Counts switch changes, so a late Automation answer cannot undo a newer one.
     @State private var automationRequest = 0
@@ -105,6 +106,7 @@ struct SettingsView: View {
             }
             privateWindowsGroup
         case .picker:
+            pickerStyleGroup
             catalogGroup
             quickKeysGroup
         case .rules:
@@ -277,6 +279,31 @@ struct SettingsView: View {
     }
 
     // MARK: Shown in the picker
+
+    /// List, Row or Ring.
+    private var pickerStyleGroup: some View {
+        SettingsGroup(title: "Style", hint: "press ? in the picker for shortcuts") {
+            SettingsRow(
+                label: "Picker style",
+                description: pickerStyleDescription,
+                trailing: {
+                    Picker("Picker style", selection: $pickerStyle) {
+                        ForEach(PickerStyle.allCases) { Text($0.label).tag($0) }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .fixedSize()
+                })
+        }
+    }
+
+    private var pickerStyleDescription: String {
+        switch pickerStyle {
+        case .list: "A list with names, next to the cursor."
+        case .row: "A row of icons; the highlighted one's name shows underneath."
+        case .ring: "Icons in a circle around the cursor. With more than \(PickerStyle.ringLimit), a row is shown instead."
+        }
+    }
 
     private var catalogGroup: some View {
         let shownCount = catalog.visible.count
@@ -1164,11 +1191,13 @@ private struct RuleRow: View {
                         onTarget(choice)
                     }
                 })) {
+                    Text("Ask every time").tag(URLRule.askTargetID)
+                    Divider()
                     ForEach(catalog.all) { target in
                         Text(target.name).tag(target.id)
                     }
                     if catalog.all.first(where: { $0.id == rule.targetID }) == nil,
-                       !rule.targetID.isEmpty {
+                       !rule.targetID.isEmpty, !rule.asks {
                         // An app chosen with "Other app…", or a browser that's gone.
                         Text(LaunchTarget.installedApp(forTargetID: rule.targetID)?.name ?? "Missing target")
                             .tag(rule.targetID)
@@ -1825,10 +1854,13 @@ private struct LinkTester: View {
         if final != url { lines.append("Opens as \(final.absoluteString)") }
 
         if let rule = RuleStore.shared.match(final, sourceBundleID: source?.bundleID) {
-            let target = catalog.all.first { $0.id == rule.targetID }
-                ?? LaunchTarget.installedApp(forTargetID: rule.targetID)
             let what = [rule.pattern.isEmpty ? nil : rule.pattern,
                         rule.sourceName.map { "from \($0)" }].compactMap { $0 }.joined(separator: " ")
+            if rule.asks {
+                return (lines, "Rule \u{201C}\(what)\u{201D} shows the picker, even for a plain click.")
+            }
+            let target = catalog.all.first { $0.id == rule.targetID }
+                ?? LaunchTarget.installedApp(forTargetID: rule.targetID)
             return (lines, "Rule \u{201C}\(what)\u{201D} opens it in \(target?.name ?? "a missing target") without asking.")
         }
         if Preferences.requireModifierForPicker {

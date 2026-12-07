@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Picker styles** (Settings → Picker → Style): **List** (as before), **Row** (a strip of
+  icons with the highlighted one's name underneath) or **Ring** (icons in a circle around
+  the cursor; more than 8 targets show as a row).
+- **Settings and shortcuts from the picker.** The picker header has ⚙ (also ⌘,) to open
+  Settings and **?** (also the ? key) for a card listing the picker's keys.
+- **⌘-click a browser in the picker** to open the link there and always open that site
+  there from now on (adds or updates a rule).
+- **"Ask every time" as a rule target.** For example, every link from Slack shows the
+  picker, even when plain clicks otherwise skip it.
 - **New version check.** When BrowBro starts and once a day, it asks GitHub for this
   fork's latest release. If there's a newer one, the menu-bar icon gets a dot, the menu
   shows **Update available**, and Settings → General → Updates links to the release

@@ -54,6 +54,28 @@ enum TriggerModifier: String, CaseIterable {
     }
 }
 
+/// How the picker lays out its targets.
+enum PickerStyle: String, CaseIterable, Identifiable {
+    /// A vertical list with names (the original).
+    case list
+    /// A horizontal strip of icons, the highlighted one's name underneath.
+    case row
+    /// Icons in a circle around the cursor. More than `ringLimit` targets
+    /// fall back to `row`.
+    case ring
+
+    static let ringLimit = 8
+
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .list: "List"
+        case .row: "Row"
+        case .ring: "Ring"
+        }
+    }
+}
+
 /// v1 preferences, backed by UserDefaults (Decision: UserDefaults for prefs).
 enum Preferences {
     static let rememberLastKey = "rememberLastTarget"
@@ -76,6 +98,11 @@ enum Preferences {
     static let targetQuickKeysKey = "targetQuickKeys"
     static let openInCurrentSpaceKey = "openInCurrentSpace"
     static let currentDisplayOnlyKey = "currentDisplayOnly"
+    static let pickerStyleKey = "pickerStyle"
+
+    static var pickerStyle: PickerStyle {
+        UserDefaults.standard.string(forKey: pickerStyleKey).flatMap(PickerStyle.init) ?? .list
+    }
 
     /// Remove tracking parameters (`utm_*`, `fbclid`, …) from incoming links.
     /// On by default.
