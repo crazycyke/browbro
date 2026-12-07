@@ -48,44 +48,36 @@ struct SettingsView: View {
     @State private var draggingRuleID: UUID?
     @FocusState private var focusedRuleID: UUID?
 
+    /// The page shown on the right, remembered between openings.
+    @AppStorage("settingsPage") private var page: SettingsPage = .general
+
     var body: some View {
-        VStack(spacing: 0) {
-            titleHeader
-            BBDivider()
+        HStack(spacing: 0) {
+            SettingsSidebar(selection: $page)
+            BB.separator.frame(width: BB.hairline)
             ScrollView {
                 VStack(alignment: .leading, spacing: BB.padPanel) {
-                    defaultBrowserGroup
-                    ForEach(ChromeAccess.installedBrowsers, id: \.bundleID) { browser in
-                        profilesGroup(browser)
-                    }
-                    catalogGroup
-                    rulesGroup
-                    linkCleanupGroup
-                    rewritesGroup
-                    SettingsGroup(title: "Test a link", hint: "nothing is opened") {
-                        LinkTester(catalog: catalog)
-                    }
-                    quickKeysGroup
-                    privateWindowsGroup
-                    behaviorGroup
-                    #if SPARKLE
-                    updatesGroup
-                    #endif
-                    #if !APPSTORE
-                    transferGroup
-                    #endif
-                    aboutGroup
-                    versionFooter
+                    Text(page.title)
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(BB.textPrimary)
+                        .accessibilityAddTraits(.isHeader)
+                    pageContent(page)
                 }
-                .padding(BB.padPanel)
+                // Same width on every page: fill, but no wider than reads well.
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: 640)
+                .padding(.horizontal, BB.padPanel + 4)
+                .padding(.top, 40)          // below the traffic-light band
+                .padding(.bottom, BB.padPanel)
+                .frame(maxWidth: .infinity, alignment: .top)
             }
+            .id(page)   // each page starts at the top
+            .background(BB.surfaceRaised)
         }
-        .frame(width: 480)
-        .frame(minHeight: 380, maxHeight: 560)
-        .background(BB.surfaceRaised)
-        // The window is full-size-content with a hidden system title; the view
-        // owns the header (Settings.jsx draws its own), so claim the very top.
+        // Full-size content: the sidebar runs under the traffic lights.
         .ignoresSafeArea(.container, edges: .top)
+        .frame(minWidth: 680, idealWidth: 780, maxWidth: .infinity,
+               minHeight: 440, idealHeight: 620, maxHeight: .infinity)
         .onAppear(perform: refresh)
         // The window is reused: show() on an open window only brings it
         // forward, and the user may come back from System Settings having
@@ -93,18 +85,39 @@ struct SettingsView: View {
         .onWindowBecomesKey(perform: refresh)
     }
 
-    /// The design's own window header: title beside the traffic lights, over a
-    /// hairline. Replaces the system title text, which would overlap content.
-    private var titleHeader: some View {
-        HStack {
-            Text("BrowBro Settings")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(BB.textPrimary)
-            Spacer(minLength: 0)
+    @ViewBuilder
+    private func pageContent(_ page: SettingsPage) -> some View {
+        switch page {
+        case .general:
+            defaultBrowserGroup
+            behaviorGroup
+            #if SPARKLE
+            updatesGroup
+            #endif
+        case .browsers:
+            ForEach(ChromeAccess.installedBrowsers, id: \.bundleID) { browser in
+                profilesGroup(browser)
+            }
+            privateWindowsGroup
+        case .picker:
+            catalogGroup
+            quickKeysGroup
+        case .rules:
+            rulesGroup
+            SettingsGroup(title: "Test a link", hint: "nothing is opened") {
+                LinkTester(catalog: catalog)
+            }
+        case .links:
+            linkCleanupGroup
+            rewritesGroup
+        case .sync:
+            #if !APPSTORE
+            transferGroup
+            #endif
+        case .about:
+            aboutGroup
+            versionFooter
         }
-        .padding(.leading, 30)     // right after the close button (min/zoom are hidden)
-        .frame(height: 28)         // vertically centered with it
-        .padding(.bottom, 5)
     }
 
     private func refresh() {
@@ -1371,6 +1384,110 @@ private struct ModifierPicker: View {
     }
 }
 
+// MARK: - Sidebar pages
+
+/// The Settings sidebar, in the style of System Settings.
+enum SettingsPage: String, CaseIterable, Identifiable {
+    case general, browsers, picker, rules, links, sync, about
+
+    var id: String { rawValue }
+
+    /// The pages this build has (no sync in the Mac App Store build).
+    static var available: [SettingsPage] {
+        #if APPSTORE
+        allCases.filter { $0 != .sync }
+        #else
+        allCases
+        #endif
+    }
+
+    var title: String {
+        switch self {
+        case .general: "General"
+        case .browsers: "Browsers & Profiles"
+        case .picker: "Picker"
+        case .rules: "Rules"
+        case .links: "Link Cleanup"
+        case .sync: "Sync & Backup"
+        case .about: "About"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .general: "gearshape.fill"
+        case .browsers: "globe"
+        case .picker: "square.grid.2x2.fill"
+        case .rules: "arrow.triangle.branch"
+        case .links: "link"
+        case .sync: "arrow.triangle.2.circlepath"
+        case .about: "info.circle.fill"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .general: .gray
+        case .browsers: .blue
+        case .picker: .purple
+        case .rules: .orange
+        case .links: .green
+        case .sync: .teal
+        case .about: .gray
+        }
+    }
+}
+
+/// The page list down the left, under the window's traffic lights.
+private struct SettingsSidebar: View {
+    @Binding var selection: SettingsPage
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ForEach(SettingsPage.available) { page in
+                SettingsSidebarRow(page: page, isSelected: page == selection) {
+                    selection = page
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 52)            // clear of the traffic lights
+        .padding(.horizontal, 10)
+        .frame(width: 200)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(.regularMaterial)
+    }
+}
+
+private struct SettingsSidebarRow: View {
+    let page: SettingsPage
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: page.symbol)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 22, height: 22)
+                    .background(page.tint.gradient, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                Text(page.title)
+                    .font(.system(size: 13))
+                    .foregroundStyle(isSelected ? Color.white : BB.textPrimary)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+            .background(isSelected ? Color.accentColor : .clear,
+                        in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+}
+
 // MARK: - Window controller
 
 
@@ -1441,16 +1558,19 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
             // Explicitly full-size content with the system title hidden: the
             // view draws its own header (per the design), so the AppKit title
             // can never overlap the scrolled content.
-            window.styleMask = [.titled, .closable, .fullSizeContentView]
+            window.styleMask = [.titled, .closable, .resizable, .fullSizeContentView]
             window.titlebarAppearsTransparent = true
             window.titleVisibility = .hidden
             window.title = "BrowBro Settings"   // Mission Control / accessibility
             window.isRestorable = false         // never resurrect behind the picker
             window.isReleasedWhenClosed = false
-            window.standardWindowButton(.miniaturizeButton)?.isHidden = true
-            window.standardWindowButton(.zoomButton)?.isHidden = true
             window.delegate = self
+            // Let the user resize freely above the view's minimum; remember
+            // the size and place between launches.
+            hosting.sizingOptions = [.minSize]
+            window.setContentSize(NSSize(width: 780, height: 620))
             window.center()
+            window.setFrameAutosaveName("BrowBroSettings")
             self.window = window
         }
         NSApp.activate(ignoringOtherApps: true)
