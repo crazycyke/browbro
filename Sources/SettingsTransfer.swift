@@ -24,6 +24,7 @@ enum SettingsSnapshot {
     /// Settings stored as JSON-encoded Data; they appear in the file as JSON.
     private static let jsonDataKeys: Set<String> = [
         Preferences.rulesKey, Preferences.rewriteRulesKey, TrackingStore.customKey,
+        TrackingStore.editedKey,
     ]
 
     /// Every key that travels. Keep in step with `Preferences`.
@@ -40,6 +41,7 @@ enum SettingsSnapshot {
         Preferences.pickerStyleKey,
         Preferences.pickerBackgroundKey,
         TrackingStore.customKey, TrackingStore.disabledKey,
+        TrackingStore.editedKey, TrackingStore.removedKey,
         OpenLinkHotKey.keyCodeKey, OpenLinkHotKey.modifiersKey, OpenLinkHotKey.displayKey,
     ]
 

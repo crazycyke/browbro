@@ -47,15 +47,36 @@ struct TrackingParameter: Codable, Hashable, Identifiable {
 /// Which tracking parameters to remove: the built-in list (minus any the user
 /// turned off) plus the user's own.
 struct TrackingConfig: Equatable {
-    /// Built-in entries switched off, by `name`.
+    /// Built-in entries switched off, by their built-in `name`.
     var disabledBuiltIns: Set<String> = []
     var custom: [TrackingParameter] = []
+    /// Built-in entries the user changed (name and sites), by built-in `name`.
+    var editedBuiltIns: [String: TrackingParameter] = [:]
+    /// Built-in entries the user removed from the list, by built-in `name`.
+    var removedBuiltIns: Set<String> = []
 
     static let standard = TrackingConfig()
 
+    /// A built-in entry as the user has it: their edit, else the original.
+    /// Keeps the built-in's id, and its on/off state from `disabledBuiltIns`.
+    func effective(_ builtIn: TrackingParameter) -> TrackingParameter {
+        var entry = builtIn
+        if let edited = editedBuiltIns[builtIn.name] {
+            entry.name = edited.name
+            entry.sites = edited.sites
+        }
+        entry.enabled = !disabledBuiltIns.contains(builtIn.name)
+        return entry
+    }
+
+    /// The built-in list as shown: edits applied, removed ones left out.
+    var builtIns: [TrackingParameter] {
+        LinkCleaner.builtIn.filter { !removedBuiltIns.contains($0.name) }.map(effective)
+    }
+
     /// Every entry in use, the user's own first.
     var active: [TrackingParameter] {
-        custom.filter(\.enabled) + LinkCleaner.builtIn.filter { !disabledBuiltIns.contains($0.name) }
+        custom.filter(\.enabled) + builtIns.filter(\.enabled)
     }
 }
 

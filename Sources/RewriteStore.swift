@@ -52,21 +52,35 @@ extension LinkPipeline.Options {
     }
 }
 
-/// The user's changes to tracking-parameter removal: their own entries and
-/// the built-ins they switched off. Persisted in UserDefaults.
+/// The user's changes to tracking-parameter removal: their own entries, and
+/// the built-ins they edited, switched off or removed. Persisted in UserDefaults.
 @MainActor
 @Observable
 final class TrackingStore {
     static let shared = TrackingStore()
     static let customKey = "customTrackingParameters"
     static let disabledKey = "disabledTrackingParameters"
+    static let editedKey = "editedTrackingParameters"
+    static let removedKey = "removedTrackingParameters"
 
     private init() { reload() }
 
     private(set) var custom: [TrackingParameter] = []
     private(set) var disabledBuiltIns: Set<String> = []
+    private(set) var editedBuiltIns: [String: TrackingParameter] = [:]
+    private(set) var removedBuiltIns: Set<String> = []
 
-    var config: TrackingConfig { TrackingConfig(disabledBuiltIns: disabledBuiltIns, custom: custom) }
+    var config: TrackingConfig {
+        TrackingConfig(disabledBuiltIns: disabledBuiltIns, custom: custom,
+                       editedBuiltIns: editedBuiltIns, removedBuiltIns: removedBuiltIns)
+    }
+
+    /// Whether the built-in list differs from the original in any way.
+    var builtInsChanged: Bool {
+        !disabledBuiltIns.isEmpty || !editedBuiltIns.isEmpty || !removedBuiltIns.isEmpty
+    }
+
+    // MARK: Your own
 
     func add() {
         custom.append(TrackingParameter(name: ""))
@@ -84,29 +98,43 @@ final class TrackingStore {
         persist()
     }
 
+    // MARK: Built-ins (keyed by their original name)
+
     func setBuiltIn(_ name: String, enabled: Bool) {
         if enabled { disabledBuiltIns.remove(name) } else { disabledBuiltIns.insert(name) }
         persist()
     }
 
-    /// Edit a built-in: copy it to the user's list, where it can be changed
-    /// or deleted, and switch the built-in off so only the copy applies.
-    func customize(_ builtIn: TrackingParameter) {
-        if !custom.contains(where: { $0.key == builtIn.key && $0.isPrefix == builtIn.isPrefix }) {
-            custom.append(TrackingParameter(name: builtIn.name, sites: builtIn.sites))
+    /// Change a built-in's name or sites in place.
+    func editBuiltIn(_ original: TrackingParameter, name: String? = nil, sites: String? = nil) {
+        var entry = editedBuiltIns[original.name] ?? TrackingParameter(name: original.name, sites: original.sites)
+        if let name { entry.name = name }
+        if let sites { entry.sites = sites }
+        if entry.name == original.name && entry.sites == original.sites {
+            editedBuiltIns[original.name] = nil       // back to the original
+        } else {
+            editedBuiltIns[original.name] = entry
         }
-        disabledBuiltIns.insert(builtIn.name)
         persist()
     }
 
-    /// Whether `builtIn` was copied to the user's list to be edited.
-    func isCustomized(_ builtIn: TrackingParameter) -> Bool {
-        disabledBuiltIns.contains(builtIn.name)
-            && custom.contains { $0.key == builtIn.key && $0.isPrefix == builtIn.isPrefix }
+    func isEdited(_ original: TrackingParameter) -> Bool { editedBuiltIns[original.name] != nil }
+
+    func resetBuiltIn(_ original: TrackingParameter) {
+        editedBuiltIns[original.name] = nil
+        persist()
     }
 
+    func removeBuiltIn(_ original: TrackingParameter) {
+        removedBuiltIns.insert(original.name)
+        persist()
+    }
+
+    /// Undo every change to the built-in list.
     func restoreBuiltIns() {
         disabledBuiltIns = []
+        editedBuiltIns = [:]
+        removedBuiltIns = []
         persist()
     }
 
@@ -116,11 +144,16 @@ final class TrackingStore {
         custom = d.data(forKey: Self.customKey)
             .flatMap { try? JSONDecoder().decode([TrackingParameter].self, from: $0) } ?? []
         disabledBuiltIns = Set(d.stringArray(forKey: Self.disabledKey) ?? [])
+        editedBuiltIns = d.data(forKey: Self.editedKey)
+            .flatMap { try? JSONDecoder().decode([String: TrackingParameter].self, from: $0) } ?? [:]
+        removedBuiltIns = Set(d.stringArray(forKey: Self.removedKey) ?? [])
     }
 
     private func persist() {
         let d = UserDefaults.standard
         if let data = try? JSONEncoder().encode(custom) { d.set(data, forKey: Self.customKey) }
+        if let data = try? JSONEncoder().encode(editedBuiltIns) { d.set(data, forKey: Self.editedKey) }
         d.set(disabledBuiltIns.sorted(), forKey: Self.disabledKey)
+        d.set(removedBuiltIns.sorted(), forKey: Self.removedKey)
     }
 }
