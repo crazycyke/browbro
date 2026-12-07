@@ -52,6 +52,28 @@
 	<!-- Menu-bar-only accessory app: no Dock icon, no main window (Decision: LSUIElement). -->
 	<key>LSUIElement</key>
 	<true/>
+	<!-- Services menu: "Open Link in BrowBro" for selected text or a link. -->
+	<key>NSServices</key>
+	<array>
+		<dict>
+			<key>NSMenuItem</key>
+			<dict>
+				<key>default</key>
+				<string>Open Link in BrowBro</string>
+			</dict>
+			<key>NSMessage</key>
+			<string>openLink</string>
+			<key>NSPortName</key>
+			<string>BrowBro</string>
+			<key>NSSendTypes</key>
+			<array>
+				<string>public.url</string>
+				<string>public.utf8-plain-text</string>
+			</array>
+			<key>NSRequiredContext</key>
+			<dict/>
+		</dict>
+	</array>
 
 	<!-- Declare that BrowBro handles web links, so macOS offers it as a
 	     default-browser choice and routes clicked http(s) links to it. -->

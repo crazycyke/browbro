@@ -69,6 +69,7 @@ struct PickerView: View {
                     onHoverSelect: { model.select(index) },
                     onTap: { model.click(at: index) }
                 )
+                .contextMenu { TargetMenu(model: model, index: index) }
                 .id(index)
             }
         }
@@ -182,6 +183,7 @@ struct RowStrip: View {
         .frame(width: Self.tileWidth)
         .contentShape(Rectangle())
         .onTapGesture { model.click(at: index) }
+        .contextMenu { TargetMenu(model: model, index: index) }
         .onHover { inside in
             if inside { model.select(index) }
             (inside ? NSCursor.pointingHand : NSCursor.arrow).set()
@@ -294,6 +296,7 @@ struct RingPicker: View {
         .offset(y: 15.5)
         .contentShape(Rectangle())
         .onTapGesture { model.click(at: index) }
+        .contextMenu { TargetMenu(model: model, index: index) }
         .onHover { inside in
             if inside { model.select(index) }
             (inside ? NSCursor.pointingHand : NSCursor.arrow).set()
@@ -351,6 +354,7 @@ struct PickerHelpCard: View {
             line("Arrows, Return", "move, then open")
             line("\(background) + choice", "open in the background")
             line("⌘-click", "always open this site there (adds a rule)")
+            line("Right-click", "private window, background, rules, copy")
             line("⌘C", "copy the link")
             line("⌘,", "open Settings")
             line("Esc", "cancel")
@@ -568,6 +572,32 @@ struct PickerBackdrop: View {
                 LinearGradient(colors: [.white.opacity(0.10), .white.opacity(0)],
                                startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.35))
             }
+        }
+    }
+}
+
+/// Right-click on a target: the other ways to open the link there.
+struct TargetMenu: View {
+    let model: PickerViewModel
+    let index: Int
+
+    var body: some View {
+        if model.targets.indices.contains(index) {
+            let target = model.targets[index]
+            Button("Open in \(target.name)") { model.commit(at: index) }
+            Button("Open in Background") { model.commit(at: index, inBackground: true) }
+            if let variant = model.privateVariant(at: index) {
+                Button("Open in \(variant.name)") { model.openPrivate(at: index) }
+            }
+            Divider()
+            if let site = model.ruleSite {
+                Button("Always Open \(site) Here") { model.makeSiteRule(at: index) }
+            }
+            if let source = model.source, source.bundleID != nil {
+                Button("Always Open Links from \(source.name) Here") { model.makeSourceRule(at: index) }
+            }
+            Divider()
+            Button("Copy Link") { model.copyURL() }
         }
     }
 }

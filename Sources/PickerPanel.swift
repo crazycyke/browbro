@@ -149,6 +149,12 @@ final class PickerController {
             self?.launch(target, url: url)
             self?.dismiss()
         }
+        model.onMakeSourceRule = { [weak self] target in
+            guard let source else { return }
+            self?.makeSourceRule(from: source, target: target)
+            self?.launch(target, url: url)
+            self?.dismiss()
+        }
 
         let style = PickerView.effectiveStyle(Preferences.pickerStyle, count: targets.count)
         if style == .row { model.columns = RowStrip.columns(for: targets.count) }
@@ -241,6 +247,22 @@ final class PickerController {
             store.add(URLRule(pattern: host, targetID: target.id))
         }
         pickerLog.info("rule added from the picker: \(host, privacy: .public) → \(target.name, privacy: .public)")
+    }
+
+    /// Right-click → "Always Open Links from <app> Here": every link from the
+    /// app goes to `target`. Re-points an existing app-only rule for that app.
+    private func makeSourceRule(from source: SourceApp, target: LaunchTarget) {
+        guard let bundleID = source.bundleID else { return }
+        let store = RuleStore.shared
+        if let existing = store.rules.first(where: {
+            $0.sourceBundleID == bundleID && $0.pattern.trimmingCharacters(in: .whitespaces).isEmpty
+        }) {
+            store.setTarget(existing.id, target.id)
+            store.setEnabled(existing.id, true)
+        } else {
+            store.add(URLRule(pattern: "", targetID: target.id, sourceBundleID: bundleID, sourceName: source.name))
+        }
+        pickerLog.info("rule added from the picker: links from \(bundleID, privacy: .public) → \(target.name, privacy: .public)")
     }
 
     private func launch(_ target: LaunchTarget, url: URL, inBackground: Bool = false) {

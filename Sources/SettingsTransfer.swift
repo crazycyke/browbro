@@ -39,6 +39,7 @@ enum SettingsSnapshot {
         Preferences.openInCurrentSpaceKey, Preferences.currentDisplayOnlyKey,
         Preferences.pickerStyleKey,
         Preferences.pickerBackgroundKey,
+        OpenLinkHotKey.keyCodeKey, OpenLinkHotKey.modifiersKey, OpenLinkHotKey.displayKey,
     ]
 
     struct File {
@@ -137,6 +138,7 @@ enum SettingsSnapshot {
         RuleStore.shared.reload()
         RewriteStore.shared.reload()
         TargetCatalog.shared.refresh()
+        OpenLinkHotKey.shared.reload()
     }
 }
 

@@ -96,6 +96,7 @@ struct SettingsView: View {
         case .general:
             defaultBrowserGroup
             behaviorGroup
+            openLinkGroup
             #if SPARKLE
             updatesGroup
             #elseif !APPSTORE
@@ -573,6 +574,22 @@ struct SettingsView: View {
 
     // MARK: Behavior
 
+    /// The copied-link shortcut and the Services menu item.
+    private var openLinkGroup: some View {
+        SettingsGroup(title: "Open a link yourself") {
+            SettingsRow(
+                label: "Open copied link",
+                description: OpenLinkHotKey.shared.registrationFailed
+                    ? "macOS refused this shortcut; another app may already use it. Try a different one."
+                    : "Press the shortcut anywhere to open the link on the clipboard. The picker always shows.",
+                trailing: { ShortcutRecorder() })
+            BBDivider().padding(.leading, 12)
+            SettingsRow(
+                label: "Services menu",
+                description: "Select a link, or text containing one, in any app, then right-click → Services → Open Link in BrowBro. If it's missing, turn it on in System Settings → Keyboard → Keyboard Shortcuts → Services.")
+        }
+    }
+
     private var behaviorGroup: some View {
         SettingsGroup(title: "Behavior") {
             SettingsRow(
@@ -1040,6 +1057,58 @@ private struct SupportLinkRow: View {
 }
 
 // MARK: - Group + row building blocks (Settings.jsx Group/Row)
+
+/// Records the copied-link shortcut: click, then press a key with ⌘, ⌥ or ⌃.
+/// Esc cancels; the × button clears it.
+private struct ShortcutRecorder: View {
+    @State private var recording = false
+    @State private var monitor: Any?
+    private var hotKey: OpenLinkHotKey { OpenLinkHotKey.shared }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button(recording ? "Type a shortcut…" : (hotKey.shortcut?.display ?? "Record Shortcut")) {
+                recording ? stop() : start()
+            }
+            .buttonStyle(BBButtonStyle(variant: recording ? .primary : .secondary, size: .sm))
+            .help("Click, then press a key with ⌘, ⌥ or ⌃. Esc cancels.")
+            if hotKey.shortcut != nil && !recording {
+                Button { hotKey.set(nil) } label: { Image(systemName: "xmark.circle.fill") }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(BB.textTertiary)
+                    .help("Remove the shortcut")
+                    .accessibilityLabel("Remove the shortcut")
+            }
+        }
+        .onDisappear { stop() }
+    }
+
+    private func start() {
+        recording = true
+        hotKey.suspend()
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if event.keyCode == 53 { stop(); return nil }                  // esc: cancel
+            let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            guard !mods.intersection([.command, .option, .control]).isEmpty else {
+                NSSound.beep()                                             // needs ⌘, ⌥ or ⌃
+                return nil
+            }
+            let display = OpenLinkHotKey.display(keyCode: event.keyCode,
+                                                 characters: event.charactersIgnoringModifiers,
+                                                 modifiers: mods)
+            hotKey.set(.init(keyCode: UInt32(event.keyCode), modifiers: mods.rawValue, display: display))
+            stop(resume: false)
+            return nil
+        }
+    }
+
+    private func stop(resume: Bool = true) {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        if recording && resume { hotKey.resume() }
+        recording = false
+    }
+}
 
 /// A clickable thumbnail of one picker style, for Settings → Picker.
 private struct PickerStyleCard: View {

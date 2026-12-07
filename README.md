@@ -18,7 +18,10 @@ sites you always open in the same place.
 **Picking a browser**
 - A keyboard-first picker at the cursor, as a list, a row of icons or a ring around the cursor:
   press a number or your own key per browser, or click. Press **?** for all the shortcuts.
-- ⌘-click a browser in the picker to always open that site there.
+- ⌘-click a browser in the picker to always open that site there, or right-click it for more:
+  a private window, the background, a rule for the site or the app the link came from.
+- Open a copied link from anywhere with your own shortcut, or select a link and use
+  right-click → Services → **Open Link in BrowBro**.
 - Browsers and their profiles side by side: Chrome, Brave, Edge and Vivaldi profiles, plus
   private / incognito windows if you want them.
 - Hold ⇧ while choosing to open the link in the background, without bringing the browser forward.

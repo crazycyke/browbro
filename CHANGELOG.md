@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Right-click a browser in the picker** for more ways to open the link there: in the
+  background, in a private or Incognito window (where the browser has one), "Always Open
+  <site> Here", "Always Open Links from <app> Here", or Copy Link.
+- **Open a copied link** (Settings → General → Open a link yourself): set a shortcut, press
+  it in any app, and the link on the clipboard (or the first link in copied text) opens
+  through BrowBro. The link is cleaned as usual and the picker always shows. Uses macOS's
+  hot-key API, so no Accessibility permission is needed.
+- **Open Link in BrowBro** in the Services menu: select a link, or text containing one, in
+  any app and choose it from right-click → Services.
+
 ## [0.3.1] - 2026-12-07
 
 ### Added
