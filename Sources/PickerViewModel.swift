@@ -84,10 +84,19 @@ final class PickerViewModel {
             copyURL()
             return true
         }
-        guard mods.isEmpty,
+        // Digits go by physical key and come before the ⌘ guard: the trigger
+        // key (⌘ or ⇧) is often still held when the picker appears, ⇧1 types
+        // "!", and AZERTY's unshifted top row types "&é\"'(…", not digits.
+        // The digit opens whichever target shows it as its key (custom or
+        // position-based).
+        if let n = Self.digit(forKeyCode: event.keyCode) {
+            if let index = quickKeyIndex(String(n)) { commit(at: index) }
+            return true
+        }
+        guard !event.modifierFlags.contains(.command),
               let chars = chars, chars.count == 1
         else { return false }
-        if let index = targets.indices.first(where: { Preferences.quickKey(for: targets[$0].id, at: $0)?.lowercased() == chars }) {
+        if let index = quickKeyIndex(chars) {          // custom picker key
             commit(at: index)
             return true
         }
@@ -98,5 +107,30 @@ final class PickerViewModel {
             return true
         }
         return false
+    }
+
+    /// The target whose picker key (custom or position-based) is `key`.
+    private func quickKeyIndex(_ key: String) -> Int? {
+        targets.indices.first {
+            Preferences.quickKey(for: targets[$0].id, at: $0)?.lowercased() == key.lowercased()
+        }
+    }
+
+    /// Quick-key digit 1–9 for a virtual key code, whatever the layout or
+    /// modifiers: the number row (kVK_ANSI_1…9) and the keypad (kVK_ANSI_Keypad1…9).
+    /// 0 is not a quick key.
+    nonisolated static func digit(forKeyCode keyCode: UInt16) -> Int? {
+        switch keyCode {
+        case 18, 83: 1
+        case 19, 84: 2
+        case 20, 85: 3
+        case 21, 86: 4
+        case 23, 87: 5
+        case 22, 88: 6
+        case 26, 89: 7
+        case 28, 91: 8
+        case 25, 92: 9
+        default: nil
+        }
     }
 }

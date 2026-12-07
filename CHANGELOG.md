@@ -7,12 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-
-- **Custom picker keys.** Assign a single-key shortcut to each browser or Chrome profile
-  from Settings → Picker keys. The picker displays the assigned key and opens that target
-  directly when pressed; unassigned targets keep their position-based 1–9 key where available.
-
 ### Changed
 
 - **Bundle ID is now `cloud.tiagomoraes.browbro`.** The `so.aca.browbro` identity is
@@ -43,12 +37,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Next link only.** The menu-bar dropdown has a "Next link only" picker. Choose a
   browser or Chrome profile and the next link opens there, whatever the mode; then
   routing returns to normal.
+- **Custom picker keys.** Assign a single-key shortcut to each browser or Chrome profile
+  from Settings → Picker keys. The picker displays the assigned key and opens that target
+  directly when pressed; unassigned targets keep their position-based 1–9 key where available.
+- **Gentle update reminders.** When a background check finds an update, the menu-bar
+  icon gets a dot and the menu shows **Update available** instead of an update window
+  opening behind your other apps. Right after launch, the update window still appears
+  as before.
+
+### Removed
+
+- **⌃ (Control) as a picker trigger key.** ⌃-click is a right-click on macOS, so a
+  ⌃-click on a link opened the app's context menu and never reached BrowBro. A saved ⌃
+  falls back to ⌥.
 
 ### Fixed
 
 - **Readable menu labels.** Section headings, link details and shortcut hints in the
   menu-bar dropdown no longer disappear on a dark desktop. They use the system's label
   colors, which keep contrast on the menu's glass.
+- **Links no longer vanish when the picker has nothing to show.** If every visible
+  target disappears (say the only one was a private window and Private Windows was
+  switched off), the picker offers every browser instead of dropping the link.
+- **Only http, https and file links are routed.** Anything else is dropped before it
+  reaches a browser, including strings a browser would read as a command-line switch.
+- **Profile and private-window launches go through Launch Services** in the DMG /
+  Homebrew build too, instead of starting the browser as BrowBro's child process. A
+  browser started this way now asks for camera and microphone under its own name.
+- **Picker number keys** work while ⌘ or ⇧ is still held, on the numeric keypad, and on
+  layouts such as AZERTY.
+- **Clicking a recent link in the menu always shows the picker**, including in hold-a-key
+  mode.
+- **Hidden and reordered targets are remembered** while they're temporarily missing
+  (Private Windows off, Chrome folder unreadable), and a plain-click browser that's
+  missing for the moment isn't replaced.
+- **"Restore previous browser"** brings back the browser that was default most recently,
+  not the first one BrowBro ever saw.
+- **The plain-click browser starts as the browser you used before BrowBro**, not the
+  alphabetically first one, and stays valid when private windows are switched off.
+- **Settings and the menu refresh their status when reopened**, and "x seconds ago"
+  times keep counting.
+- **Settings drag-and-drop:** a cancelled drag no longer leaves a row dimmed as if hidden,
+  and the open-hand cursor comes back after leaving a row's switch.
+- **The picker header shows the port** (`localhost:3000` vs `localhost:5173`).
+- **Onboarding says "Previously:"** once BrowBro is the default.
+- **Accessibility:** switches, the plain-click browser menu, the trigger-key choices and
+  picker rows are labelled for VoiceOver, and catalog rows have Move up / Move down
+  actions.
+- **Mac App Store build:** Chrome folder access is restored before the first link of a
+  cold launch, the saved grant is read-only as the sandbox requires, and choosing a
+  folder other than Chrome's (e.g. Chrome Beta) is refused with an explanation. The menu
+  links to "BrowBro on GitHub" without a donation ask.
 
 ## [0.1.7] - 2026-08-27
 
