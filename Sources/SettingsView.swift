@@ -23,6 +23,7 @@ struct SettingsView: View {
     @State private var defaultError: String?
 
     @AppStorage(Preferences.rememberLastKey) private var rememberLast = false
+    @AppStorage(Preferences.cleanLinksKey) private var cleanLinks = true
     @AppStorage(Preferences.skipSingleKey) private var skipSingle = false
     @AppStorage(Preferences.requireModifierKey) private var requireModifier = false
     @AppStorage(Preferences.triggerModifierKey) private var triggerModifier: TriggerModifier = .option
@@ -290,7 +291,7 @@ struct SettingsView: View {
             if rules.rules.isEmpty {
                 SettingsRow(
                     label: "No rules yet",
-                    description: "Always open matching links in a chosen browser — e.g. meet.google.com in Work.")
+                    description: "Always open matching links in a chosen browser — e.g. meet.google.com in Work, or every link from Slack.")
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(rules.rules.enumerated()), id: \.element.id) { index, rule in
@@ -301,6 +302,7 @@ struct SettingsView: View {
                             focusedID: $focusedRuleID,
                             onPattern: { rules.setPattern(rule.id, $0) },
                             onTarget: { rules.setTarget(rule.id, $0) },
+                            onSource: { rules.setSource(rule.id, bundleID: $0, name: $1) },
                             onToggle: { rules.setEnabled(rule.id, $0) },
                             onDelete: { rules.remove(id: rule.id) },
                             onDragStart: {
@@ -444,6 +446,11 @@ struct SettingsView: View {
                         : "The browser a link opens in when you don't hold \(triggerModifier.symbol).",
                     trailing: { defaultTargetPicker })
             }
+            BBDivider().padding(.leading, 12)
+            SettingsRow(
+                label: "Remove tracking from links",
+                description: "Strip utm_, fbclid, gclid and similar parameters before a link opens.",
+                trailing: { BBSwitch(isOn: $cleanLinks, label: "Remove tracking from links") })
             BBDivider().padding(.leading, 12)
             SettingsRow(
                 label: "Remember last used",
@@ -843,6 +850,8 @@ private struct RuleRow: View {
     @FocusState.Binding var focusedID: UUID?
     let onPattern: (String) -> Void
     let onTarget: (String) -> Void
+    /// Bundle id and name of the source app, or (nil, nil) for any app.
+    let onSource: (String?, String?) -> Void
     let onToggle: (Bool) -> Void
     let onDelete: () -> Void
     let onDragStart: () -> NSItemProvider
@@ -857,7 +866,7 @@ private struct RuleRow: View {
                     .onDrag(onDragStart)
                     .help("Drag to reorder — first match wins")
 
-                TextField("meet.google.com", text: Binding(
+                TextField(rule.sourceBundleID == nil ? "meet.google.com" : "any site", text: Binding(
                     get: { rule.pattern },
                     set: onPattern))
                     .font(BBFont.url)
@@ -868,7 +877,7 @@ private struct RuleRow: View {
                     .overlay(
                         RoundedRectangle(cornerRadius: BB.radiusSM, style: .continuous)
                             .strokeBorder(BB.borderHairline, lineWidth: BB.hairline))
-                    .help("Host to match — subdomains and www. count. Optional :port or path, e.g. localhost:3000 or github.com/org.")
+                    .help("Host to match — subdomains and www. count. Optional :port or path, e.g. localhost:3000 or github.com/org. Leave empty to match every site from the chosen app.")
                     .frame(maxWidth: .infinity)
                     .focused($focusedID, equals: rule.id)
 
@@ -901,13 +910,81 @@ private struct RuleRow: View {
                 .help("Remove rule")
                 .accessibilityLabel("Remove rule")
             }
-            .padding(EdgeInsets(top: 8, leading: 6, bottom: 8, trailing: 10))
+            .padding(EdgeInsets(top: 8, leading: 6, bottom: 4, trailing: 10))
+            .opacity(rule.enabled ? 1 : 0.55)
+
+            HStack(spacing: 4) {
+                Text("From")
+                    .font(BBFont.caption)
+                    .foregroundStyle(BB.textTertiary)
+                sourceMenu
+                Spacer(minLength: 0)
+            }
+            // Line up with the pattern field: grip width + spacing.
+            .padding(EdgeInsets(top: 0, leading: 30, bottom: 8, trailing: 10))
             .opacity(rule.enabled ? 1 : 0.55)
 
             if !isLast {
                 BBDivider().padding(.leading, 12)
             }
         }
+    }
+
+    /// Which app the link must come from: any app, a running app, or one
+    /// picked from /Applications.
+    private var sourceMenu: some View {
+        Menu {
+            Button("Any app") { onSource(nil, nil) }
+            Divider()
+            ForEach(Self.runningApps(), id: \.bundleID) { app in
+                Button(app.name) { onSource(app.bundleID, app.name) }
+            }
+            Divider()
+            Button("Choose an app…") {
+                if let app = Self.chooseApp() { onSource(app.bundleID, app.name) }
+            }
+        } label: {
+            Text(sourceLabel)
+                .font(BBFont.caption)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help("Only links clicked in this app match the rule")
+        .accessibilityLabel("Source app: \(sourceLabel)")
+    }
+
+    private var sourceLabel: String {
+        guard let id = rule.sourceBundleID else { return "Any app" }
+        return rule.sourceName ?? id
+    }
+
+    /// Apps with a Dock presence right now, by name (BrowBro itself excluded).
+    private static func runningApps() -> [(bundleID: String, name: String)] {
+        var seen = Set<String>()
+        return NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular && $0.bundleIdentifier != Bundle.main.bundleIdentifier }
+            .compactMap { app -> (bundleID: String, name: String)? in
+                guard let id = app.bundleIdentifier, let name = app.localizedName,
+                      seen.insert(id).inserted else { return nil }
+                return (id, name)
+            }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    /// Pick any installed app, running or not.
+    private static func chooseApp() -> (bundleID: String, name: String)? {
+        let panel = NSOpenPanel()
+        panel.message = "Choose the app whose links this rule handles."
+        panel.prompt = "Choose"
+        panel.allowedContentTypes = [.application]
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
+        guard panel.runModal() == .OK, let url = panel.url,
+              let bundle = Bundle(url: url), let id = bundle.bundleIdentifier else { return nil }
+        let name = FileManager.default.displayName(atPath: url.path)
+            .replacingOccurrences(of: ".app", with: "")
+        return (id, name)
     }
 }
 

@@ -9,19 +9,42 @@ struct URLRule: Identifiable, Codable, Equatable, Hashable {
     var pattern: String
     var targetID: String
     var enabled: Bool
+    /// Only links sent from this app match (its bundle id), e.g. Slack's
+    /// `com.tinyspeck.slackmacgap`. Nil means any app. Saved rules from
+    /// before this field existed decode with nil.
+    var sourceBundleID: String?
+    /// The source app's name when the rule was made, for display while the
+    /// app isn't running.
+    var sourceName: String?
 
-    init(id: UUID = UUID(), pattern: String, targetID: String, enabled: Bool = true) {
+    init(id: UUID = UUID(), pattern: String, targetID: String, enabled: Bool = true,
+         sourceBundleID: String? = nil, sourceName: String? = nil) {
         self.id = id
         self.pattern = pattern
         self.targetID = targetID
         self.enabled = enabled
+        self.sourceBundleID = sourceBundleID
+        self.sourceName = sourceName
+    }
+
+    /// Whether the rule applies to `url` sent from the app `sourceBundleID`.
+    ///
+    /// A rule needs a site pattern, a source app, or both; with both, both
+    /// must match. A source-only rule takes every link from that app.
+    func matches(_ url: URL, sourceBundleID sender: String? = nil) -> Bool {
+        guard enabled else { return false }
+        let hasPattern = !pattern.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        guard hasPattern || sourceBundleID != nil else { return false }
+        if let wanted = sourceBundleID {
+            guard let sender, sender.caseInsensitiveCompare(wanted) == .orderedSame else { return false }
+        }
+        return hasPattern ? patternMatches(url) : true
     }
 
     /// Host match: the URL's host equals the pattern host, or is a subdomain of it.
     /// A leading `*.` or `www.` is ignored; a `:port` must match exactly.
     /// If the pattern includes a path, the URL path must have that prefix too.
-    func matches(_ url: URL) -> Bool {
-        guard enabled else { return false }
+    private func patternMatches(_ url: URL) -> Bool {
         let trimmed = pattern.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return false }
 

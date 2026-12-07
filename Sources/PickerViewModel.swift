@@ -1,11 +1,13 @@
 import AppKit
 import Observation
 
-/// Best-effort "from {app}" attribution for the picker header — whatever app
-/// was frontmost when the link arrived.
+/// The app a link came from: the sender of the URL event when macOS reports
+/// one, else whatever app was frontmost when the link arrived. Shown in the
+/// picker header and matched by source-app rules.
 struct SourceApp {
     let name: String
     let icon: NSImage?
+    let bundleID: String?
 }
 
 /// State + keyboard behavior for the picker. Mutated by the panel's key

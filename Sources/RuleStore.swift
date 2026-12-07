@@ -14,8 +14,10 @@ final class RuleStore {
     /// New rules insert at the front so the one you just added takes priority.
     private(set) var rules: [URLRule] = []
 
-    func match(_ url: URL) -> URLRule? {
-        rules.first { $0.matches(url) }
+    /// The first enabled rule for `url`, sent from the app `sourceBundleID`
+    /// (nil when the sender is unknown, which never matches an app rule).
+    func match(_ url: URL, sourceBundleID: String?) -> URLRule? {
+        rules.first { $0.matches(url, sourceBundleID: sourceBundleID) }
     }
 
     func add(_ rule: URLRule) {
@@ -35,6 +37,16 @@ final class RuleStore {
         guard let i = rules.firstIndex(where: { $0.id == id }) else { return }
         var rule = rules[i]
         rule.targetID = targetID
+        rules[i] = rule
+        persist()
+    }
+
+    /// Limit the rule to links from one app, or pass nil for any app.
+    func setSource(_ id: UUID, bundleID: String?, name: String?) {
+        guard let i = rules.firstIndex(where: { $0.id == id }) else { return }
+        var rule = rules[i]
+        rule.sourceBundleID = bundleID
+        rule.sourceName = bundleID == nil ? nil : name
         rules[i] = rule
         persist()
     }
