@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **New version check.** When BrowBro starts and once a day, it asks GitHub for this
+  fork's latest release. If there's a newer one, the menu-bar icon gets a dot, the menu
+  shows **Update available**, and Settings → General → Updates links to the release
+  page. Nothing is downloaded. Turn it off with "Check for new versions".
+
 ### Fixed
 
 - **Picker keys:** a custom key given to a hidden browser no longer leaves a number key

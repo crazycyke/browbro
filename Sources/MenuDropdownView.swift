@@ -17,6 +17,8 @@ struct MenuDropdownView: View {
     @State private var catalog = TargetCatalog.shared
     #if SPARKLE
     @State private var reminder = UpdateReminder.shared
+    #elseif !APPSTORE
+    @State private var releases = ReleaseCheck.shared
     #endif
     @State private var isDefault = false
     @State private var working = false
@@ -118,6 +120,17 @@ struct MenuDropdownView: View {
                 MenuRow(title: "Check for Updates…") {
                     closeMenuWindow()
                     UpdaterController.shared.checkForUpdates()
+                }
+            }
+            #elseif !APPSTORE
+            // A newer release is on GitHub: link to it (no in-place updates
+            // without Sparkle).
+            if let release = releases.available {
+                MenuRow(title: "Update available",
+                        subtitle: "BrowBro \(release.version) on GitHub",
+                        badge: true) {
+                    closeMenuWindow()
+                    releases.openRelease()
                 }
             }
             #endif
