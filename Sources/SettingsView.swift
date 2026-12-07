@@ -283,17 +283,20 @@ struct SettingsView: View {
     /// List, Row or Ring.
     private var pickerStyleGroup: some View {
         SettingsGroup(title: "Style", hint: "press ? in the picker for shortcuts") {
-            SettingsRow(
-                label: "Picker style",
-                description: pickerStyleDescription,
-                trailing: {
-                    Picker("Picker style", selection: $pickerStyle) {
-                        ForEach(PickerStyle.allCases) { Text($0.label).tag($0) }
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 10) {
+                    ForEach(PickerStyle.allCases) { style in
+                        PickerStyleCard(style: style, selected: pickerStyle == style) {
+                            pickerStyle = style
+                        }
                     }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                    .fixedSize()
-                })
+                }
+                Text(pickerStyleDescription)
+                    .font(BBFont.rowSub)
+                    .foregroundStyle(BB.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(12)
         }
     }
 
@@ -1022,6 +1025,76 @@ private struct SupportLinkRow: View {
 }
 
 // MARK: - Group + row building blocks (Settings.jsx Group/Row)
+
+/// A clickable thumbnail of one picker style, for Settings → Picker.
+private struct PickerStyleCard: View {
+    let style: PickerStyle
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                sketch
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 76)
+                    .background(BB.fillQuiet, in: RoundedRectangle(cornerRadius: BB.radiusSM, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: BB.radiusSM, style: .continuous)
+                        .strokeBorder(selected ? Color.accentColor : BB.separator, lineWidth: selected ? 2 : 1))
+                Text(style.label)
+                    .font(BBFont.rowSub)
+                    .fontWeight(selected ? .semibold : .regular)
+                    .foregroundStyle(selected ? BB.textPrimary : BB.textSecondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(style.label) style")
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private var ink: Color { BB.textTertiary.opacity(0.7) }
+    private var highlight: Color { Color.accentColor }
+
+    @ViewBuilder private var sketch: some View {
+        switch style {
+        case .list:
+            VStack(alignment: .leading, spacing: 5) {
+                Capsule().fill(ink.opacity(0.5)).frame(width: 46, height: 3)
+                ForEach(0..<4, id: \.self) { i in
+                    HStack(spacing: 5) {
+                        Circle().fill(i == 1 ? highlight : ink).frame(width: 9, height: 9)
+                        Capsule().fill(i == 1 ? highlight : ink).frame(width: i % 2 == 0 ? 38 : 30, height: 3)
+                    }
+                }
+            }
+        case .row:
+            VStack(spacing: 7) {
+                ForEach(0..<2, id: \.self) { line in
+                    HStack(spacing: 7) {
+                        ForEach(0..<4, id: \.self) { i in
+                            let on = line == 0 && i == 1
+                            VStack(spacing: 3) {
+                                Circle().fill(on ? highlight : ink).frame(width: 11, height: 11)
+                                Capsule().fill(on ? highlight : ink).frame(width: 13, height: 2.5)
+                            }
+                        }
+                    }
+                }
+            }
+        case .ring:
+            ZStack {
+                Circle().strokeBorder(ink.opacity(0.5), lineWidth: 1).frame(width: 66, height: 66)
+                ForEach(0..<6, id: \.self) { i in
+                    let angle = -Double.pi / 2 + Double(i) * Double.pi / 3
+                    Circle().fill(i == 1 ? highlight : ink).frame(width: 10, height: 10)
+                        .offset(x: cos(angle) * 24, y: sin(angle) * 24)
+                }
+                Capsule().fill(ink.opacity(0.5)).frame(width: 18, height: 3)
+            }
+        }
+    }
+}
 
 private struct SettingsGroup<Content: View>: View {
     let title: String

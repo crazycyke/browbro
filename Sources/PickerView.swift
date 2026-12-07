@@ -197,13 +197,19 @@ struct RingPicker: View {
     /// Bigger rings for more targets, so the names around it don't collide.
     static func diameter(for count: Int) -> CGFloat {
         switch count {
-        case ...6: 340
-        case 7...8: 390
-        default: 460
+        case ...5: 400
+        case 6: 420
+        case 7...8: 440
+        default: 480
         }
     }
     private var diameter: CGFloat { Self.diameter(for: model.targets.count) }
-    private var radius: CGFloat { diameter / 2 - 64 }
+    /// Icons sit near the rim: room for the icon's lower half and a
+    /// two-line name below it, plus a margin where the circle curves in.
+    private var radius: CGFloat { diameter / 2 - 66 }
+    /// The middle (link, highlighted name, buttons) stays inside the ring of
+    /// names: a side tile's name reaches about 58pt in from its icon's centre.
+    private var centerWidth: CGFloat { min(2 * (radius - 58), 152) }
 
     var body: some View {
         if model.showingHelp {
@@ -260,7 +266,10 @@ struct RingPicker: View {
                 .font(BBFont.caption)
                 .fontWeight(selected ? .semibold : .medium)
                 .foregroundStyle(BB.textPrimary)
-                .lineLimit(2)
+                // Crowded rings have no room for a second line next to the
+                // following icon; the full name shows in the middle when highlighted.
+                .lineLimit(model.targets.count > 8 ? 1 : 2)
+                .truncationMode(.tail)
                 .multilineTextAlignment(.center)
                 .frame(width: 90, height: 28, alignment: .top)
         }
@@ -308,7 +317,7 @@ struct RingPicker: View {
             }
             .padding(.top, 4)
         }
-        .frame(width: 140)
+        .frame(width: centerWidth)
     }
 }
 
