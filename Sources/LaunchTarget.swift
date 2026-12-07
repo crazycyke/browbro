@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// A single pickable destination: a browser app, a specific Chrome profile,
 /// or a Private Window variant of either.
@@ -33,5 +33,28 @@ extension LaunchTarget {
             detail += ", \(directory)"
         }
         return "\(name) (\(detail))"
+    }
+}
+
+extension LaunchTarget {
+    /// A target for any installed app, from an `app:<bundle id>` id — how a
+    /// rule opens links in an app that isn't a discovered browser (Zoom,
+    /// Spotify, Figma, …). Nil when the id isn't an app id or the app isn't
+    /// installed.
+    @MainActor
+    static func installedApp(forTargetID id: String) -> LaunchTarget? {
+        guard id.hasPrefix("app:") else { return nil }
+        let bundleID = String(id.dropFirst(4))
+        guard !bundleID.isEmpty,
+              let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
+        else { return nil }
+        return LaunchTarget(id: id, name: appDisplayName(appURL), subtitle: nil, appURL: appURL,
+                            bundleID: bundleID, kind: .browser, colorARGB: nil)
+    }
+
+    /// "Zoom" for `/Applications/zoom.us.app`'s display name, without ".app".
+    static func appDisplayName(_ appURL: URL) -> String {
+        let name = FileManager.default.displayName(atPath: appURL.path)
+        return name.hasSuffix(".app") ? String(name.dropLast(4)) : name
     }
 }
