@@ -5,9 +5,9 @@ import os
 
 private let settingsLog = Logger(subsystem: "cloud.tiagomoraes.browbro", category: "settings")
 
-/// BrowBro Settings: default-browser status with restore, Chrome-profile
-/// access, the picker catalog (reorder + show/hide), URL rules, and behavior
-/// toggles.
+/// BrowBro Settings: default-browser status with restore, browser-profile
+/// access (Chrome, Brave, …), the picker catalog (reorder + show/hide), URL
+/// rules, and behavior toggles.
 struct SettingsView: View {
     @State private var catalog = TargetCatalog.shared
     @State private var rules = RuleStore.shared
@@ -16,9 +16,9 @@ struct SettingsView: View {
     @State private var reminder = UpdateReminder.shared
     #endif
     @State private var isDefault = DefaultBrowser.isBrowBro
-    @State private var chromeAccess = false
-    /// Why the last "Grant access…" didn't take, shown in the Chrome row.
-    @State private var chromeGrantError: String?
+    @State private var profileAccess: Set<String> = []   // bundle ids with readable Local State
+    /// Why the last "Grant access…" didn't take, by bundle id, shown in that browser's row.
+    @State private var grantErrors: [String: String] = [:]
     @State private var working = false
     @State private var defaultError: String?
 
@@ -42,8 +42,8 @@ struct SettingsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: BB.padPanel) {
                     defaultBrowserGroup
-                    if ChromeAccess.isChromeInstalled {
-                        chromeGroup
+                    ForEach(ChromeAccess.installedBrowsers, id: \.bundleID) { browser in
+                        profilesGroup(browser)
                     }
                     catalogGroup
                     rulesGroup
@@ -92,9 +92,9 @@ struct SettingsView: View {
         catalogDidRefresh()
         isDefault = DefaultBrowser.isBrowBro
         if isDefault { defaultError = nil }
-        chromeAccess = ChromeAccess.canReadLocalState()
+        profileAccess = Set(ChromeAccess.installedBrowsers.filter(ChromeAccess.canReadLocalState).map(\.bundleID))
         launchAtLogin = LoginItem.isEnabled
-        settingsLog.debug("status refreshed: default=\(isDefault, privacy: .public) chrome=\(chromeAccess, privacy: .public) login=\(launchAtLogin, privacy: .public)")
+        settingsLog.debug("status refreshed: default=\(isDefault, privacy: .public) profiles=\(profileAccess.count, privacy: .public) login=\(launchAtLogin, privacy: .public)")
     }
 
     /// Call after every `catalog.refresh()` in this view. Seeds "open plain
@@ -174,59 +174,62 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: Chrome profiles
+    // MARK: Browser profiles
 
-    private var chromeGroup: some View {
-        SettingsGroup(title: "Chrome profiles") {
+    private func profilesGroup(_ browser: ChromiumBrowser) -> some View {
+        let access = profileAccess.contains(browser.bundleID)
+        let grantError = grantErrors[browser.bundleID]
+        return SettingsGroup(title: "\(browser.label) profiles") {
             SettingsRow(
                 leading: {
-                    Image(systemName: chromeGrantError != nil ? "exclamationmark.shield"
-                          : chromeAccess ? "checkmark.shield" : "shield")
+                    Image(systemName: grantError != nil ? "exclamationmark.shield"
+                          : access ? "checkmark.shield" : "shield")
                         .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(chromeGrantError != nil ? BB.warning
-                                         : chromeAccess ? BB.success : BB.iconSecondary)
+                        .foregroundStyle(grantError != nil ? BB.warning
+                                         : access ? BB.success : BB.iconSecondary)
                 },
-                label: chromeAccess ? "Access granted" : "Grant access to Chrome profiles",
-                description: chromeGrantError ?? (chromeAccess
-                    ? "BrowBro reads your Chrome profiles to route links per profile."
-                    : "BrowBro needs to read Chrome's data folder to list your profiles."),
+                label: access ? "Access granted" : "Grant access to \(browser.label) profiles",
+                description: grantError ?? (access
+                    ? "BrowBro reads your \(browser.label) profiles to route links per profile."
+                    : "BrowBro needs to read \(browser.label)'s data folder to list your profiles."),
                 trailing: {
-                    if chromeAccess {
-                        Button("Re-grant…") { grantChrome() }
+                    if access {
+                        Button("Re-grant…") { grant(browser) }
                             .buttonStyle(BBButtonStyle(variant: .ghost, size: .sm))
                     } else {
-                        Button("Grant access…") { grantChrome() }
+                        Button("Grant access…") { grant(browser) }
                             .buttonStyle(BBButtonStyle(variant: .primary, size: .sm))
                     }
                 })
             // The folder BrowBro reads profiles from (or expects to, before access).
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(chromeAccess ? "Reading" : "Looks in")
+                Text(access ? "Reading" : "Looks in")
                     .font(BBFont.caption)
                     .foregroundStyle(BB.textTertiary)
-                Text(ChromeAccess.displayPath)
+                Text(ChromeAccess.displayPath(browser))
                     .font(.system(size: 11, weight: .regular, design: .monospaced))
                     .foregroundStyle(BB.textSecondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .textSelection(.enabled)
-                    .help(ChromeAccess.chromeSupportFolder.path)
+                    .help(ChromeAccess.supportFolder(browser).path)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(EdgeInsets(top: 0, leading: 12, bottom: 10, trailing: 12))
         }
     }
 
-    private func grantChrome() {
-        switch ChromeAccess.requestAccess() {
+    private func grant(_ browser: ChromiumBrowser) {
+        switch ChromeAccess.requestAccess(browser) {
         case .granted:
-            chromeGrantError = nil
+            grantErrors[browser.bundleID] = nil
         case .cancelled:
             break
         case .wrongFolder(let name):
-            chromeGrantError = "“\(name)” isn't Google Chrome's folder. Choose the one named “Chrome” in Application Support › Google."
+            let folder = browser.dataFolder
+            grantErrors[browser.bundleID] = "“\(name)” isn't \(browser.label)'s folder. Choose the one named “\(folder.lastPathComponent)” in \(folder.deletingLastPathComponent().lastPathComponent)."
         case .unreadable:
-            chromeGrantError = "That's the right folder, but BrowBro still can't read Chrome's profile list."
+            grantErrors[browser.bundleID] = "That's the right folder, but BrowBro still can't read \(browser.label)'s profile list."
         }
         refresh()
     }
@@ -472,13 +475,22 @@ struct SettingsView: View {
                 Text("Unavailable right now").tag(defaultTargetID)
             }
             ForEach(catalog.all) { target in
-                Text(target.name).tag(target.id)
+                Text(menuLabel(target)).tag(target.id)
             }
         }
         .labelsHidden()
         .pickerStyle(.menu)
         .tint(BB.accent)
         .fixedSize()
+    }
+
+    /// The menu shows names only. A non-Chrome profile adds its browser, so
+    /// "Work" in Chrome and "Work" in Brave stay apart.
+    private func menuLabel(_ target: LaunchTarget) -> String {
+        guard case .chromeProfile = target.kind, target.bundleID != ChromiumBrowser.chrome.bundleID,
+              let browser = ChromiumBrowser.all.first(where: { $0.bundleID == target.bundleID })
+        else { return target.name }
+        return "\(target.name) (\(browser.label))"
     }
 
     // MARK: Updates
@@ -920,6 +932,8 @@ private struct CatalogRow: View {
             return "Private window"
         }
         if case .chromeProfile = target.kind {
+            // Profiles of other browsers carry the browser name in the subtitle.
+            guard target.bundleID == ChromiumBrowser.chrome.bundleID else { return target.subtitle ?? "Profile" }
             return target.subtitle.map { "Chrome · \($0)" } ?? "Chrome profile"
         }
         return "Web browser"

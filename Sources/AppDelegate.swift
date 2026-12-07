@@ -16,12 +16,12 @@ private let kGetURLDirectObject = AEKeyword(0x2D2D_2D2D)
 final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillFinishLaunching(_ notification: Notification) {
-        // Re-establish sandbox access to Chrome's profile folder from the
-        // persisted security-scoped bookmark (no-op until the user has granted
+        // Re-establish sandbox access to each browser's profile folder from the
+        // persisted security-scoped bookmarks (no-op until the user has granted
         // it, and no-op outside the sandbox where TCC + the real-home path work).
         // This has to happen *here*, not in didFinishLaunching: on a cold launch
         // by a clicked link, the GetURL event is dispatched between the two, and
-        // the first picker would otherwise list no Chrome profiles.
+        // the first picker would otherwise list no browser profiles.
         ChromeAccess.restorePersistedAccess()
 
         // Register early so a link that *launched* us is still delivered.
