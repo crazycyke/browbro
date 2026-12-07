@@ -96,6 +96,8 @@ enum BBLinks {
     static let repo = URL(string: "https://github.com/tiagomoraes/browbro")!
     /// The downstream fork this build comes from.
     static let forkRepo = URL(string: "https://github.com/crazycyke/browbro")!
+    /// Release notes for every version of this fork.
+    static let forkReleases = URL(string: "https://github.com/crazycyke/browbro/releases")!
     /// Trailing slash on purpose: the slashless form answers with a 301.
     static let privacy = URL(string: "https://browbro.tiagomoraes.cloud/privacy/")!
 }

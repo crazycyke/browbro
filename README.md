@@ -5,6 +5,8 @@ BrowBro is a macOS menu-bar app that sits in front of your browsers. Click a lin
 opens in the browser or Chrome profile you choose. Rules can skip the picker entirely for
 sites you always open in the same place.
 
+<p align="center"><img src="docs/images/picker.png" width="360" alt="The BrowBro picker: Google Chrome, Safari and Chrome Incognito, each with a number key, under the link being opened"></p>
+
 > **This is a downstream fork** of [Tiago Moraes's BrowBro](https://github.com/tiagomoraes/browbro),
 > maintained at [crazycyke/browbro](https://github.com/crazycyke/browbro). It adds rules,
 > link cleanup, settings sync and more (see below). Report problems with this version here,
@@ -14,7 +16,9 @@ sites you always open in the same place.
 ## What it does
 
 **Picking a browser**
-- A keyboard-first picker at the cursor: press a number or your own key per browser, or click.
+- A keyboard-first picker at the cursor, as a list, a row of icons or a ring around the cursor:
+  press a number or your own key per browser, or click. Press **?** for all the shortcuts.
+- ⌘-click a browser in the picker to always open that site there.
 - Browsers and their profiles side by side: Chrome, Brave, Edge and Vivaldi profiles, plus
   private / incognito windows if you want them.
 - Hold ⇧ while choosing to open the link in the background, without bringing the browser forward.
@@ -27,7 +31,7 @@ sites you always open in the same place.
 **Rules**
 - Always open matching links in a chosen browser or profile, e.g. `meet.google.com` → Chrome Work.
 - Match by site (subdomains, ports and paths), by the app the link came from (e.g. everything
-  from Slack → Chrome Work), or both.
+  from Slack → Chrome Work), or both. A rule can also "ask every time", showing the picker.
 - Rules can open other apps too, such as Zoom or Spotify links in their own apps.
 - **Test a link** in Settings shows what would happen to a link, without opening it.
 
@@ -43,6 +47,15 @@ sites you always open in the same place.
 - Or sync through a folder in iCloud Drive, OneDrive, Google Drive or Dropbox; the most
   recent change wins.
 
+<p align="center">
+  <img src="docs/images/settings-rules.png" width="49%" alt="Settings → Rules: site rules and a rule for every link from Slack, plus Test a link">
+  <img src="docs/images/settings-links.png" width="49%" alt="Settings → Link Cleanup: unwrap redirects, expand short links, HTTPS, tracking removal, and rewrites">
+</p>
+<p align="center">
+  <img src="docs/images/settings-general.png" width="49%" alt="Settings → General: default browser, behavior and update checks">
+  <img src="docs/images/settings-sync.png" width="49%" alt="Settings → Sync &amp; Backup: export, import and folder sync">
+</p>
+
 Everything happens on your Mac. The only network request BrowBro makes for a link is short-link
 expansion, which is off by default.
 
@@ -53,14 +66,17 @@ Requires an Apple silicon Mac and macOS 14 (Sonoma) or later.
 ### Download a release
 
 1. Download `BrowBro-<version>.zip` from the
-   [latest release](https://github.com/crazycyke/browbro/releases/latest) and unzip it.
+   [latest release](https://github.com/crazycyke/browbro/releases/latest) and double-click it
+   in Finder to unzip. (The Terminal `unzip` command damages the app; use `ditto -x -k` instead.)
 2. Move **BrowBro.app** to **Applications**.
 3. Open it. This build isn't notarised by Apple, so macOS blocks it the first time:
    open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
    (Or, in Terminal: `xattr -dr com.apple.quarantine /Applications/BrowBro.app`.)
 
-Release builds don't update themselves. To update, download the new release and replace the app;
-your settings are kept.
+Release builds don't install updates themselves, but BrowBro checks GitHub when it starts and once a
+day, and tells you when a new version is out (menu bar and Settings → General). To update, download
+the new release and replace the app; your settings are kept. Settings → About → **Version history**
+lists what changed in each release.
 
 ### Build from source
 

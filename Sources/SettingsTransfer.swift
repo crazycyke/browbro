@@ -37,6 +37,8 @@ enum SettingsSnapshot {
         Preferences.rememberLastKey, Preferences.skipSingleKey,
         Preferences.privateWindowsEnabledKey, Preferences.privateEnabledTargetsKey,
         Preferences.openInCurrentSpaceKey, Preferences.currentDisplayOnlyKey,
+        Preferences.pickerStyleKey,
+        Preferences.pickerBackgroundKey,
     ]
 
     struct File {

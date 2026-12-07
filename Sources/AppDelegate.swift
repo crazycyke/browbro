@@ -64,6 +64,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Keep settings in step with a cloud-synced folder, if one is chosen.
         SettingsSync.shared.start()
         #endif
+        #if !SPARKLE && !APPSTORE
+        // No Sparkle in this build: say when GitHub has a newer release.
+        ReleaseCheck.shared.start()
+        #endif
         // Dev affordance: open a surface at launch for quick visual checks,
         // e.g. `BROWBRO_SHOW=settings ./BrowBro`.
         switch ProcessInfo.processInfo.environment["BROWBRO_SHOW"] {

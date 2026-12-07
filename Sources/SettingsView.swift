@@ -35,6 +35,8 @@ struct SettingsView: View {
     @AppStorage(Preferences.privateWindowsEnabledKey) private var privateWindowsEnabled = false
     @AppStorage(Preferences.openInCurrentSpaceKey) private var openInCurrentSpace = true
     @AppStorage(Preferences.currentDisplayOnlyKey) private var currentDisplayOnly = false
+    @AppStorage(Preferences.pickerStyleKey) private var pickerStyle: PickerStyle = .list
+    @AppStorage(Preferences.pickerBackgroundKey) private var pickerBackground: PickerBackground = .standard
     @State private var automationHint = false
     /// Counts switch changes, so a late Automation answer cannot undo a newer one.
     @State private var automationRequest = 0
@@ -42,6 +44,9 @@ struct SettingsView: View {
     @State private var quickKeysRevision = 0
     #if !APPSTORE
     @State private var sync = SettingsSync.shared
+    #endif
+    #if !SPARKLE && !APPSTORE
+    @State private var releases = ReleaseCheck.shared
     #endif
 
     @State private var draggingID: String?
@@ -93,6 +98,8 @@ struct SettingsView: View {
             behaviorGroup
             #if SPARKLE
             updatesGroup
+            #elseif !APPSTORE
+            releasesGroup
             #endif
         case .browsers:
             ForEach(ChromeAccess.installedBrowsers, id: \.bundleID) { browser in
@@ -100,6 +107,7 @@ struct SettingsView: View {
             }
             privateWindowsGroup
         case .picker:
+            pickerStyleGroup
             catalogGroup
             quickKeysGroup
         case .rules:
@@ -272,6 +280,48 @@ struct SettingsView: View {
     }
 
     // MARK: Shown in the picker
+
+    /// List, Row or Ring.
+    private var pickerStyleGroup: some View {
+        SettingsGroup(title: "Style", hint: "press ? in the picker for shortcuts") {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 10) {
+                    ForEach(PickerStyle.allCases) { style in
+                        PickerStyleCard(style: style, selected: pickerStyle == style) {
+                            pickerStyle = style
+                        }
+                    }
+                }
+                Text(pickerStyleDescription)
+                    .font(BBFont.rowSub)
+                    .foregroundStyle(BB.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(12)
+            BBDivider(inset: 12)
+            SettingsRow(
+                label: "Background",
+                description: pickerBackground == .glass
+                    ? "Dark and see-through: the wallpaper and windows behind show through."
+                    : "Follows light or dark mode.",
+                trailing: {
+                    Picker("Background", selection: $pickerBackground) {
+                        ForEach(PickerBackground.allCases) { Text($0.label).tag($0) }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .fixedSize()
+                })
+        }
+    }
+
+    private var pickerStyleDescription: String {
+        switch pickerStyle {
+        case .list: "A list with names, next to the cursor."
+        case .row: "Named icons in a row, wrapping after \(RowStrip.maxColumns); the highlighted one's account shows underneath."
+        case .ring: "Named icons in a circle around the cursor. With more than \(PickerStyle.ringLimit), a row is shown instead."
+        }
+    }
 
     private var catalogGroup: some View {
         let shownCount = catalog.visible.count
@@ -692,6 +742,53 @@ struct SettingsView: View {
     }
     #endif
 
+    #if !SPARKLE && !APPSTORE
+    /// New versions of this fork are announced on GitHub, not installed in place.
+    private var releasesGroup: some View {
+        SettingsGroup(title: "Updates") {
+            SettingsRow(
+                leading: {
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(BB.iconSecondary)
+                },
+                label: releases.available.map { "BrowBro \($0.version) is available" } ?? "BrowBro \(ReleaseCheck.currentVersion)",
+                description: releaseStatus,
+                trailing: {
+                    if releases.available != nil {
+                        Button("Open on GitHub…") { releases.openRelease() }
+                            .buttonStyle(BBButtonStyle(variant: .primary, size: .sm))
+                    } else {
+                        Button(releases.checking ? "Checking…" : "Check Now") {
+                            Task { await releases.check() }
+                        }
+                        .buttonStyle(BBButtonStyle(variant: .secondary, size: .sm))
+                        .disabled(releases.checking)
+                    }
+                })
+            BBDivider().padding(.leading, 12)
+            SettingsRow(
+                label: "Check for new versions",
+                description: "When BrowBro starts and once a day, ask GitHub for the latest release. Nothing is downloaded.",
+                trailing: {
+                    BBSwitch(isOn: Binding(get: { releases.automatic }, set: { releases.automatic = $0 }),
+                             label: "Check for new versions")
+                })
+        }
+    }
+
+    private var releaseStatus: String {
+        if releases.available != nil {
+            return "Download it from the release page and replace the app in Applications. Your settings are kept."
+        }
+        if let error = releases.lastError { return error }
+        if let at = releases.lastChecked {
+            return "Up to date. Last checked \(at.formatted(date: .abbreviated, time: .shortened))."
+        }
+        return "Not checked yet."
+    }
+    #endif
+
     // MARK: Version footer
 
     /// The at-a-glance "which build am I on" line, kept quiet at the very bottom.
@@ -799,6 +896,13 @@ struct SettingsView: View {
                 label: "This fork on GitHub",
                 description: "github.com/crazycyke/browbro",
                 url: BBLinks.forkRepo)
+            BBDivider().padding(.leading, 12)
+            SupportLinkRow(
+                symbol: "clock.arrow.circlepath",
+                tile: Color(red: 0x14 / 255, green: 0xB8 / 255, blue: 0xA6 / 255),
+                label: "Version history",
+                description: "What changed in each release, on GitHub",
+                url: BBLinks.forkReleases)
             BBDivider().padding(.leading, 12)
             SupportLinkRow(
                 symbol: "house.fill",
@@ -936,6 +1040,76 @@ private struct SupportLinkRow: View {
 }
 
 // MARK: - Group + row building blocks (Settings.jsx Group/Row)
+
+/// A clickable thumbnail of one picker style, for Settings → Picker.
+private struct PickerStyleCard: View {
+    let style: PickerStyle
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                sketch
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 76)
+                    .background(BB.fillQuiet, in: RoundedRectangle(cornerRadius: BB.radiusSM, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: BB.radiusSM, style: .continuous)
+                        .strokeBorder(selected ? Color.accentColor : BB.separator, lineWidth: selected ? 2 : 1))
+                Text(style.label)
+                    .font(BBFont.rowSub)
+                    .fontWeight(selected ? .semibold : .regular)
+                    .foregroundStyle(selected ? BB.textPrimary : BB.textSecondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(style.label) style")
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private var ink: Color { BB.textTertiary.opacity(0.7) }
+    private var highlight: Color { Color.accentColor }
+
+    @ViewBuilder private var sketch: some View {
+        switch style {
+        case .list:
+            VStack(alignment: .leading, spacing: 5) {
+                Capsule().fill(ink.opacity(0.5)).frame(width: 46, height: 3)
+                ForEach(0..<4, id: \.self) { i in
+                    HStack(spacing: 5) {
+                        Circle().fill(i == 1 ? highlight : ink).frame(width: 9, height: 9)
+                        Capsule().fill(i == 1 ? highlight : ink).frame(width: i % 2 == 0 ? 38 : 30, height: 3)
+                    }
+                }
+            }
+        case .row:
+            VStack(spacing: 7) {
+                ForEach(0..<2, id: \.self) { line in
+                    HStack(spacing: 7) {
+                        ForEach(0..<4, id: \.self) { i in
+                            let on = line == 0 && i == 1
+                            VStack(spacing: 3) {
+                                Circle().fill(on ? highlight : ink).frame(width: 11, height: 11)
+                                Capsule().fill(on ? highlight : ink).frame(width: 13, height: 2.5)
+                            }
+                        }
+                    }
+                }
+            }
+        case .ring:
+            ZStack {
+                Circle().strokeBorder(ink.opacity(0.5), lineWidth: 1).frame(width: 66, height: 66)
+                ForEach(0..<6, id: \.self) { i in
+                    let angle = -Double.pi / 2 + Double(i) * Double.pi / 3
+                    Circle().fill(i == 1 ? highlight : ink).frame(width: 10, height: 10)
+                        .offset(x: cos(angle) * 24, y: sin(angle) * 24)
+                }
+                Capsule().fill(ink.opacity(0.5)).frame(width: 18, height: 3)
+            }
+        }
+    }
+}
 
 private struct SettingsGroup<Content: View>: View {
     let title: String
@@ -1105,11 +1279,13 @@ private struct RuleRow: View {
                         onTarget(choice)
                     }
                 })) {
+                    Text("Ask every time").tag(URLRule.askTargetID)
+                    Divider()
                     ForEach(catalog.all) { target in
                         Text(target.name).tag(target.id)
                     }
                     if catalog.all.first(where: { $0.id == rule.targetID }) == nil,
-                       !rule.targetID.isEmpty {
+                       !rule.targetID.isEmpty, !rule.asks {
                         // An app chosen with "Other app…", or a browser that's gone.
                         Text(LaunchTarget.installedApp(forTargetID: rule.targetID)?.name ?? "Missing target")
                             .tag(rule.targetID)
@@ -1256,7 +1432,7 @@ private struct CatalogRow: View {
     @ViewBuilder private var leading: some View {
         Group {
             if case .chromeProfile = target.kind {
-                ProfileSwatch(name: target.name, colorARGB: target.colorARGB, size: 22)
+                ProfileSwatch(name: target.name, colorARGB: target.colorARGB, size: 22, pictureURL: target.pictureURL)
             } else {
                 AppIconChip(appURL: target.appURL, size: 22)
             }
@@ -1316,7 +1492,7 @@ private struct PrivateOptInRow: View {
 
     @ViewBuilder private var leading: some View {
         if case .chromeProfile = base.kind {
-            ProfileSwatch(name: base.name, colorARGB: base.colorARGB, size: 22)
+            ProfileSwatch(name: base.name, colorARGB: base.colorARGB, size: 22, pictureURL: base.pictureURL)
         } else {
             AppIconChip(appURL: base.appURL, size: 22)
         }
@@ -1766,10 +1942,13 @@ private struct LinkTester: View {
         if final != url { lines.append("Opens as \(final.absoluteString)") }
 
         if let rule = RuleStore.shared.match(final, sourceBundleID: source?.bundleID) {
-            let target = catalog.all.first { $0.id == rule.targetID }
-                ?? LaunchTarget.installedApp(forTargetID: rule.targetID)
             let what = [rule.pattern.isEmpty ? nil : rule.pattern,
                         rule.sourceName.map { "from \($0)" }].compactMap { $0 }.joined(separator: " ")
+            if rule.asks {
+                return (lines, "Rule \u{201C}\(what)\u{201D} shows the picker, even for a plain click.")
+            }
+            let target = catalog.all.first { $0.id == rule.targetID }
+                ?? LaunchTarget.installedApp(forTargetID: rule.targetID)
             return (lines, "Rule \u{201C}\(what)\u{201D} opens it in \(target?.name ?? "a missing target") without asking.")
         }
         if Preferences.requireModifierForPicker {
@@ -1781,6 +1960,7 @@ private struct LinkTester: View {
 
     private func expandIfNeeded() async {
         expanded = nil
+        expanding = false
         guard Preferences.expandShortLinks, let url = parsed else { return }
         let first = LinkPipeline.transform(url, options: .current).url
         guard ShortLinkResolver.isShortLink(first) else { return }
@@ -1789,8 +1969,8 @@ private struct LinkTester: View {
         guard !Task.isCancelled else { return }
         expanding = true
         let result = await ShortLinkResolver.resolve(first)
+        expanding = false
         guard !Task.isCancelled else { return }
         expanded = result
-        expanding = false
     }
 }

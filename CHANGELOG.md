@@ -7,6 +7,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-07
+
+### Added
+
+- **Picker styles** (Settings → Picker → Style): **List** (as before), **Row** (named icons
+  side by side, wrapping after 6; the highlighted one's account shows underneath) or
+  **Ring** (named icons in a circle around the cursor, growing with the number of targets;
+  more than 12 show as a row). Names are shown on every tile so similar profiles, such as
+  one Chrome profile per client, are easy to tell apart. In the ring the icons sit near the
+  rim so their names stay clear of the link in the middle. Settings shows a small preview
+  of each style to choose from.
+- **Profile pictures.** Chrome, Brave, Edge and Vivaldi profiles show the account's picture
+  (when the browser has saved one) instead of a coloured initial, in the picker and Settings.
+  In Row and Ring a profile shows as its browser's icon with the picture as a badge, so you
+  can see both the browser and the account.
+- **Picker background** (Settings → Picker → Background): **Standard** follows light or
+  dark mode; **Glass** is a dark, see-through blur that lets the wallpaper show through.
+- **Settings and shortcuts from the picker.** The picker header has ⚙ (also ⌘,) to open
+  Settings and **?** (also the ? key) for a card listing the picker's keys.
+- **⌘-click a browser in the picker** to open the link there and always open that site
+  there from now on (adds or updates a rule).
+- **"Ask every time" as a rule target.** For example, every link from Slack shows the
+  picker, even when plain clicks otherwise skip it.
+- **New version check.** When BrowBro starts and once a day, it asks GitHub for this
+  fork's latest release. If there's a newer one, the menu-bar icon gets a dot, the menu
+  shows **Update available**, and Settings → General → Updates links to the release
+  page. Nothing is downloaded. Turn it off with "Check for new versions".
+- **Version history** in Settings → About opens the release notes on GitHub.
+- **Screenshots in the README.**
+
+### Fixed
+
+- **Picker keys:** a custom key given to a hidden browser no longer leaves a number key
+  that does nothing.
+- **Redirect unwrapping** only trusts Google's own domains, not lookalikes such as
+  `google.com.evil.example`.
+- **Rules that match only on the source app** apply to web links, never to local files.
+- **⌘Q and ⌘,** are ignored while the picker is open, so a waiting link isn't lost.
+- **Test a link** no longer gets stuck on "Expanding short link…" while you type.
+- **Short-link expansion** keeps the furthest link it reached, and the window-placement
+  fallback runs on the main thread.
+
 ## [0.3.0] - 2026-12-07
 
 ### Added
@@ -262,7 +304,8 @@ yet notarized, so the first launch needs a manual "Open Anyway" (see the release
 - Marketing website (static, in `site/`) published to GitHub Pages at browbro.tiagomoraes.cloud.
 - Project scaffolding: Gitflow branching model, contribution guidelines, issue/PR templates.
 
-[Unreleased]: https://github.com/crazycyke/browbro/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/crazycyke/browbro/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/crazycyke/browbro/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/crazycyke/browbro/releases/tag/v0.3.0
 [0.1.5]: https://github.com/tiagomoraes/browbro/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/tiagomoraes/browbro/compare/v0.1.3...v0.1.4

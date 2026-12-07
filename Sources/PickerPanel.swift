@@ -22,6 +22,9 @@ final class PickerPanel: NSPanel {
     /// still-active source app (this panel is non-activating).
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if onKeyDown?(event) == true { return true }
+        // Swallow every other ⌘ shortcut too: ⌘Q or ⌘, must not reach
+        // BrowBro's own menu while a link is waiting for a choice.
+        if event.modifierFlags.contains(.command) { return true }
         return super.performKeyEquivalent(with: event)
     }
 }
@@ -83,14 +86,23 @@ final class PickerController {
 
         // A matching Rule always wins: skip the picker and open the chosen target.
         // If the saved target vanished, fall through so the user can still pick.
-        if !forcePicker, let rule = RuleStore.shared.match(url, sourceBundleID: source?.bundleID) {
-            if let target = catalog.all.first(where: { $0.id == rule.targetID })
+        // Web links only: a local file must never reach an app through a
+        // rule that matches on the source app alone.
+        let isWeb = ["http", "https"].contains(url.scheme?.lowercased() ?? "")
+        var forcePicker = forcePicker
+        if !forcePicker, isWeb, let rule = RuleStore.shared.match(url, sourceBundleID: source?.bundleID) {
+            if rule.asks {
+                // "Ask every time": show the picker, whatever the mode.
+                pickerLog.info("rule match \(rule.pattern, privacy: .public) from \(rule.sourceBundleID ?? "any app", privacy: .public) → ask")
+                forcePicker = true
+            } else if let target = catalog.all.first(where: { $0.id == rule.targetID })
                 ?? LaunchTarget.installedApp(forTargetID: rule.targetID) {
                 pickerLog.info("rule match \(rule.pattern, privacy: .public) from \(rule.sourceBundleID ?? "any app", privacy: .public) → \(target.name, privacy: .public)")
                 launch(target, url: url)
                 return
+            } else {
+                pickerLog.info("rule match \(rule.pattern, privacy: .public) but target missing; showing picker")
             }
-            pickerLog.info("rule match \(rule.pattern, privacy: .public) but target missing; showing picker")
         }
 
         // Modifier mode: a plain click opens the chosen default directly; the
@@ -127,10 +139,28 @@ final class PickerController {
             self?.dismiss()
         }
         model.onCancel = { [weak self] in self?.dismiss() }
+        model.onOpenSettings = { [weak self] in
+            // The link isn't opened; it stays in the menu's recent links.
+            self?.dismiss(animated: false)
+            SettingsWindowController.shared.show()
+        }
+        model.onMakeRule = { [weak self] target in
+            self?.makeRule(for: url, target: target)
+            self?.launch(target, url: url)
+            self?.dismiss()
+        }
 
-        let hosting = NSHostingView(rootView: PickerView(model: model))
+        let style = PickerView.effectiveStyle(Preferences.pickerStyle, count: targets.count)
+        if style == .row { model.columns = RowStrip.columns(for: targets.count) }
+        let hosting = NSHostingView(rootView: PickerView(model: model, style: style))
         var size = hosting.fittingSize
-        size.width = 360
+        switch style {
+        case .list: size.width = 360
+        case .ring:
+            let d = RingPicker.diameter(for: targets.count)
+            size = NSSize(width: d, height: d)
+        case .row: break
+        }
         if size.height < 60 { size.height = 120 }   // defensive: layout not ready
         hosting.frame = NSRect(origin: .zero, size: size)
         hosting.autoresizingMask = [.width, .height]
@@ -146,6 +176,7 @@ final class PickerController {
             defer: false
         )
         panel.contentView = hosting
+        panel.appearance = Preferences.pickerBackground.appearance
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
@@ -153,7 +184,33 @@ final class PickerController {
         panel.hidesOnDeactivate = false
         panel.onKeyDown = { [weak model] event in model?.handleKeyDown(event) ?? false }
 
-        position(panel, size: size)
+        position(panel, size: size, centered: style == .ring)
+        // The shortcuts card changes the content's size: fit the panel to it,
+        // keeping the top edge (or, for the ring, the center) where it was.
+        model.onResize = { [weak panel, weak hosting] in
+            guard let panel, let hosting else { return }
+            DispatchQueue.main.async {
+                var fit = hosting.fittingSize
+                if style == .list { fit.width = 360 }
+                if style == .ring && !model.showingHelp {
+                    let d = RingPicker.diameter(for: model.targets.count)
+                    fit = NSSize(width: d, height: d)
+                }
+                var frame = panel.frame
+                if style == .ring {
+                    frame.origin.x = frame.midX - fit.width / 2
+                    frame.origin.y = frame.midY - fit.height / 2
+                } else {
+                    frame.origin.y = frame.maxY - fit.height
+                }
+                frame.size = fit
+                if let visible = panel.screen?.visibleFrame {
+                    frame.origin.y = max(frame.origin.y, visible.minY + 8)
+                    frame.origin.x = min(max(frame.origin.x, visible.minX + 8), visible.maxX - fit.width - 8)
+                }
+                panel.setFrame(frame, display: true)
+            }
+        }
         self.panel = panel
 
         panel.makeKeyAndOrderFront(nil)
@@ -165,6 +222,25 @@ final class PickerController {
         ) { [weak self] _ in
             Task { @MainActor in self?.dismiss() }
         }
+    }
+
+    /// ⌘-click in the picker: links to this site always open in `target`.
+    /// A path-less host rule, like one typed in Settings; an existing rule for
+    /// the same site (from any app) is pointed at the new target instead.
+    private func makeRule(for url: URL, target: LaunchTarget) {
+        guard var host = url.host?.lowercased() else { return }
+        if host.hasPrefix("www.") { host.removeFirst(4) }
+        if let port = url.port { host += ":\(port)" }
+        let store = RuleStore.shared
+        if let existing = store.rules.first(where: {
+            $0.pattern.lowercased() == host && $0.sourceBundleID == nil
+        }) {
+            store.setTarget(existing.id, target.id)
+            store.setEnabled(existing.id, true)
+        } else {
+            store.add(URLRule(pattern: host, targetID: target.id))
+        }
+        pickerLog.info("rule added from the picker: \(host, privacy: .public) → \(target.name, privacy: .public)")
     }
 
     private func launch(_ target: LaunchTarget, url: URL, inBackground: Bool = false) {
@@ -195,15 +271,16 @@ final class PickerController {
     }
 
     /// Anchor the panel so its top-left sits near the cursor, clamped on-screen.
-    private func position(_ panel: NSPanel, size: NSSize) {
+    /// `centered`: the ring sits around the cursor instead.
+    private func position(_ panel: NSPanel, size: NSSize, centered: Bool = false) {
         let mouse = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
         guard let visible = screen?.visibleFrame else {
             panel.setFrameOrigin(mouse)
             return
         }
-        var x = mouse.x
-        var y = mouse.y - size.height        // screen coords are bottom-up
+        var x = centered ? mouse.x - size.width / 2 : mouse.x
+        var y = centered ? mouse.y - size.height / 2 : mouse.y - size.height   // screen coords are bottom-up
         x = min(max(x, visible.minX + 8), visible.maxX - size.width - 8)
         y = min(max(y, visible.minY + 8), visible.maxY - size.height - 8)
         panel.setFrameOrigin(NSPoint(x: x, y: y))

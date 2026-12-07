@@ -54,6 +54,55 @@ enum TriggerModifier: String, CaseIterable {
     }
 }
 
+/// How the picker lays out its targets.
+enum PickerStyle: String, CaseIterable, Identifiable {
+    /// A vertical list with names (the original).
+    case list
+    /// A horizontal strip of icons, the highlighted one's name underneath.
+    case row
+    /// Icons in a circle around the cursor, each named. More than
+    /// `ringLimit` targets fall back to `row`.
+    case ring
+
+    static let ringLimit = 12
+
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .list: "List"
+        case .row: "Row"
+        case .ring: "Ring"
+        }
+    }
+}
+
+/// What's behind the picker's targets.
+enum PickerBackground: String, CaseIterable, Identifiable {
+    /// The system popover material: light or dark with the system appearance.
+    case standard
+    /// A dark, see-through blur (the HUD material) that lets the wallpaper
+    /// and windows behind tint it. Always dark, so text is light.
+    case glass
+
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .standard: "Standard"
+        case .glass: "Glass"
+        }
+    }
+    var material: NSVisualEffectView.Material {
+        switch self {
+        case .standard: .popover
+        case .glass: .hudWindow
+        }
+    }
+    /// Glass forces dark mode so the colours and text suit the dark blur.
+    var appearance: NSAppearance? {
+        self == .glass ? NSAppearance(named: .darkAqua) : nil
+    }
+}
+
 /// v1 preferences, backed by UserDefaults (Decision: UserDefaults for prefs).
 enum Preferences {
     static let rememberLastKey = "rememberLastTarget"
@@ -76,6 +125,15 @@ enum Preferences {
     static let targetQuickKeysKey = "targetQuickKeys"
     static let openInCurrentSpaceKey = "openInCurrentSpace"
     static let currentDisplayOnlyKey = "currentDisplayOnly"
+    static let pickerStyleKey = "pickerStyle"
+    static let pickerBackgroundKey = "pickerBackground"
+    static var pickerBackground: PickerBackground {
+        UserDefaults.standard.string(forKey: pickerBackgroundKey).flatMap(PickerBackground.init) ?? .standard
+    }
+
+    static var pickerStyle: PickerStyle {
+        UserDefaults.standard.string(forKey: pickerStyleKey).flatMap(PickerStyle.init) ?? .list
+    }
 
     /// Remove tracking parameters (`utm_*`, `fbclid`, …) from incoming links.
     /// On by default.
@@ -167,12 +225,18 @@ enum Preferences {
         set { UserDefaults.standard.set(newValue, forKey: targetQuickKeysKey) }
     }
 
-    static func quickKey(for targetID: String, at index: Int) -> String? {
+    /// - Parameter listed: The target ids in the list being shown. A custom key
+    ///   only takes a position's digit away when its target is in that list,
+    ///   so a hidden target's key doesn't leave a dead digit.
+    static func quickKey(for targetID: String, at index: Int, among listed: [String]? = nil) -> String? {
         let keys = targetQuickKeys
         if let key = keys[targetID], !key.isEmpty { return key }
         let candidate = index < 9 ? String(index + 1) : nil
         guard let candidate else { return nil }
-        if keys.values.contains(where: { $0.caseInsensitiveCompare(candidate) == .orderedSame }) {
+        let shown = listed.map(Set.init)
+        if keys.contains(where: { id, key in
+            (shown?.contains(id) ?? true) && key.caseInsensitiveCompare(candidate) == .orderedSame
+        }) {
             return nil
         }
         return candidate
