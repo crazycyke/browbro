@@ -53,7 +53,8 @@ Requires an Apple silicon Mac and macOS 14 (Sonoma) or later.
 ### Download a release
 
 1. Download `BrowBro-<version>.zip` from the
-   [latest release](https://github.com/crazycyke/browbro/releases/latest) and unzip it.
+   [latest release](https://github.com/crazycyke/browbro/releases/latest) and double-click it
+   in Finder to unzip. (The Terminal `unzip` command damages the app; use `ditto -x -k` instead.)
 2. Move **BrowBro.app** to **Applications**.
 3. Open it. This build isn't notarised by Apple, so macOS blocks it the first time:
    open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
