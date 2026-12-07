@@ -110,6 +110,34 @@ installed it uses `xcodebuild` instead, which also needs [XcodeGen](https://gith
 Setting up a second Mac? Use Settings → Sync & Backup. The default browser and folder access
 are set up separately on each Mac.
 
+## Shortcuts, scripts and other apps
+
+Any app that can open a link can drive BrowBro with a `browbro://` link:
+
+| Link | What it does |
+| --- | --- |
+| `browbro://open?url=LINK` | Handles the link as if you'd clicked it (rules, then the picker). |
+| `browbro://open?url=LINK&in=Work` | Opens it in the browser or profile named **Work**, no picker. |
+| `browbro://pick?url=LINK` | Always shows the picker. |
+
+- `in` is a name as shown in the picker ("Work", "Google Chrome", "Safari"), ignoring capitals.
+  If two have the same name, add the browser: `Work (Google Chrome)`. If nothing matches, the
+  picker shows instead.
+- Add `&background=1` to open without bringing the browser forward, or `&private=1` for a
+  private or Incognito window (Chrome, Brave, Vivaldi).
+- `LINK` must be an `http` or `https` link, URL-encoded. Link cleanup applies as usual.
+
+**Shortcuts:** use **URL Encode** on the link, then **Open URLs** with
+`browbro://open?in=Work&url=` followed by the encoded link. To send a page from Safari's Share
+menu, make a shortcut that receives URLs from the Share Sheet and opens
+`browbro://pick?url=` plus the encoded Shortcut Input.
+
+**Terminal or scripts:**
+
+```sh
+open "browbro://open?in=Work&url=https%3A%2F%2Fexample.com"
+```
+
 ## Contributing
 
 Work happens on `develop`; `main` is for releases. See [CONTRIBUTING.md](CONTRIBUTING.md) and

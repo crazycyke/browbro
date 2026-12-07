@@ -123,5 +123,20 @@ check("javascript is not a web link", LinkFinder.firstLink(in: "javascript:alert
 check("plain words have no link", LinkFinder.firstLink(in: "hello there"), nil)
 check("empty text has no link", LinkFinder.firstLink(in: "   "), nil)
 
+// browbro:// commands
+let cmd = { (s: String) in BrowBroCommand.parse(u(s)) }
+check("open with a link", cmd("browbro://open?url=https%3A%2F%2Fexample.com%2Fa%3Fb%3D1")?.link.absoluteString, "https://example.com/a?b=1")
+check("open has no target by default", cmd("browbro://open?url=https://example.com")?.target, nil)
+check("in names a target", cmd("browbro://open?url=https://example.com&in=Work%20Profile")?.target, "Work Profile")
+check("pick is its own action", cmd("browbro://pick?url=https://example.com")?.action, .pick)
+check("flags", cmd("browbro://open?url=https://example.com&background=1&private=true").map { [$0.background, $0.privateWindow] }, [true, true])
+check("flags default off", cmd("browbro://open?url=https://example.com").map { [$0.background, $0.privateWindow] }, [false, false])
+check("browbro:open form", cmd("browbro:open?url=https://example.com")?.action, .open)
+check("refuses file links", cmd("browbro://open?url=file:///etc/passwd"), nil)
+check("refuses javascript", cmd("browbro://open?url=javascript:alert(1)"), nil)
+check("refuses a missing url", cmd("browbro://open?in=Work"), nil)
+check("refuses an unknown action", cmd("browbro://delete?url=https://example.com"), nil)
+check("refuses other schemes", cmd("https://open?url=https://example.com"), nil)
+
 print(failures == 0 ? "all passed" : "\(failures) failed")
 exit(failures == 0 ? 0 : 1)

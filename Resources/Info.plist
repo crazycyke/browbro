@@ -90,6 +90,17 @@
 			<key>LSHandlerRank</key>
 			<string>Default</string>
 		</dict>
+		<dict>
+			<!-- browbro://open?url=…&in=… for Shortcuts, scripts and the extension. -->
+			<key>CFBundleURLName</key>
+			<string>BrowBro Command</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>browbro</string>
+			</array>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+		</dict>
 	</array>
 
 	<!-- Declaring HTML/URL viewer role helps macOS treat BrowBro as a browser. -->
