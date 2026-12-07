@@ -28,6 +28,12 @@ struct SettingsView: View {
     @AppStorage(Preferences.upgradeToHTTPSKey) private var upgradeToHTTPS = false
     @AppStorage(Preferences.expandShortLinksKey) private var expandShortLinks = false
     @State private var rewrites = RewriteStore.shared
+    @State private var tracking = TrackingStore.shared
+    @State private var showBuiltInTracking = false
+    /// The built-in tracking parameter being edited in place, by original name.
+    @State private var editingBuiltIn: String?
+    /// A removal waiting for the user to confirm it.
+    @State private var pendingRemoval: PendingRemoval?
     @AppStorage(Preferences.skipSingleKey) private var skipSingle = false
     @AppStorage(Preferences.requireModifierKey) private var requireModifier = false
     @AppStorage(Preferences.triggerModifierKey) private var triggerModifier: TriggerModifier = .option
@@ -88,6 +94,42 @@ struct SettingsView: View {
         // forward, and the user may come back from System Settings having
         // changed the default browser or login items. Re-read on every focus.
         .onWindowBecomesKey(perform: refresh)
+        .alert(pendingRemoval?.title ?? "",
+               isPresented: Binding(get: { pendingRemoval != nil },
+                                    set: { if !$0 { pendingRemoval = nil } }),
+               presenting: pendingRemoval) { removal in
+            Button(removal.confirm, role: .destructive) { removal.action() }
+            Button("Cancel", role: .cancel) {}
+        } message: { removal in
+            Text(removal.message)
+        }
+    }
+
+    /// Ask before removing something. Blank entries (nothing typed yet) go
+    /// straight away: there's nothing to lose.
+    private func confirmRemoval(_ title: String, _ message: String, confirm: String = "Remove",
+                                skipIf blank: Bool = false, action: @escaping () -> Void) {
+        if blank { action(); return }
+        pendingRemoval = PendingRemoval(title: title, message: message, confirm: confirm, action: action)
+    }
+
+    /// "Chrome Work", "Ask every time" or "Zoom" for a rule's target id.
+    private func targetName(_ id: String) -> String {
+        if id == URLRule.askTargetID { return "the picker (Ask every time)" }
+        return catalog.all.first { $0.id == id }?.name
+            ?? LaunchTarget.installedApp(forTargetID: id)?.name
+            ?? "its browser"
+    }
+
+    private func ruleSummary(_ rule: URLRule) -> String {
+        let site = rule.pattern.trimmingCharacters(in: .whitespaces)
+        let what = switch (site.isEmpty, rule.sourceName) {
+        case (false, let app?): "Links to \(site) from \(app)"
+        case (false, nil): "Links to \(site)"
+        case (true, let app?): "Links from \(app)"
+        case (true, nil): "Matching links"
+        }
+        return "\(what) will no longer open in \(targetName(rule.targetID)) automatically."
     }
 
     @ViewBuilder
@@ -96,6 +138,7 @@ struct SettingsView: View {
         case .general:
             defaultBrowserGroup
             behaviorGroup
+            openLinkGroup
             #if SPARKLE
             updatesGroup
             #elseif !APPSTORE
@@ -117,6 +160,7 @@ struct SettingsView: View {
             }
         case .links:
             linkCleanupGroup
+            trackingGroup
             rewritesGroup
         case .sync:
             #if !APPSTORE
@@ -385,7 +429,13 @@ struct SettingsView: View {
                             onTarget: { rules.setTarget(rule.id, $0) },
                             onSource: { rules.setSource(rule.id, bundleID: $0, name: $1) },
                             onToggle: { rules.setEnabled(rule.id, $0) },
-                            onDelete: { rules.remove(id: rule.id) },
+                            onDelete: {
+                                confirmRemoval("Remove this rule?", ruleSummary(rule),
+                                               skipIf: rule.pattern.trimmingCharacters(in: .whitespaces).isEmpty
+                                                   && rule.sourceBundleID == nil) {
+                                    rules.remove(id: rule.id)
+                                }
+                            },
                             onDragStart: {
                                 draggingRuleID = rule.id
                                 DragEndWatcher.watch { draggingRuleID = nil }
@@ -442,9 +492,122 @@ struct SettingsView: View {
             BBDivider().padding(.leading, 12)
             SettingsRow(
                 label: "Remove tracking from links",
-                description: "Strip utm_, fbclid, gclid and similar parameters before a link opens.",
+                description: "Strip utm_, fbclid, gclid and similar parameters before a link opens. Edit the list below.",
                 trailing: { BBSwitch(isOn: $cleanLinks, label: "Remove tracking from links") })
         }
+    }
+
+    // MARK: Tracking parameters
+
+    /// What "Remove tracking from links" removes: the user's own entries, then
+    /// the built-in list with a switch for each.
+    private var trackingGroup: some View {
+        SettingsGroup(title: "Tracking parameters",
+                      hint: cleanLinks ? "name, or prefix*" : "Remove tracking is off") {
+            if tracking.custom.isEmpty {
+                SettingsRow(
+                    label: "Your parameters",
+                    description: "Add a parameter to remove: an exact name like trk, or a prefix like hs_*. List sites to remove it only there. Built-in ones are below: ✎ edits one in place.")
+            } else {
+                ForEach(Array(tracking.custom.enumerated()), id: \.element.id) { index, entry in
+                    if index > 0 { BBDivider().padding(.leading, 12) }
+                    TrackingRow(
+                        entry: entry,
+                        onName: { value in tracking.update(entry.id) { $0.name = value } },
+                        onSites: { value in tracking.update(entry.id) { $0.sites = value } },
+                        onToggle: { value in tracking.update(entry.id) { $0.enabled = value } },
+                        onDelete: {
+                            let name = entry.name.trimmingCharacters(in: .whitespaces)
+                            confirmRemoval("Remove \(name)?", "\(name) will be left in links again.",
+                                           skipIf: name.isEmpty) {
+                                tracking.remove(id: entry.id)
+                            }
+                        })
+                }
+            }
+            BBDivider().padding(.leading, 12)
+            Button {
+                tracking.add()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text("Add a parameter")
+                }
+            }
+            .buttonStyle(BBButtonStyle(variant: .ghost, size: .sm))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+
+            BBDivider()
+            Button {
+                withAnimation(BBMotion.easeOut(BBMotion.panel)) { showBuiltInTracking.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .rotationEffect(.degrees(showBuiltInTracking ? 90 : 0))
+                    Text("Built-in list")
+                        .font(.system(size: 13, weight: .medium))
+                    Text(builtInTrackingSummary)
+                        .font(BBFont.rowSub)
+                        .foregroundStyle(BB.textSecondary)
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(BB.textPrimary)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+
+            if showBuiltInTracking {
+                ForEach(LinkCleaner.builtIn.filter { !tracking.removedBuiltIns.contains($0.name) }) { original in
+                    BBDivider().padding(.leading, 12)
+                    BuiltInTrackingRow(
+                        original: original,
+                        entry: tracking.config.effective(original),
+                        edited: tracking.isEdited(original),
+                        editing: editingBuiltIn == original.name,
+                        onEdit: { editingBuiltIn = editingBuiltIn == original.name ? nil : original.name },
+                        onName: { tracking.editBuiltIn(original, name: $0) },
+                        onSites: { tracking.editBuiltIn(original, sites: $0) },
+                        onReset: { tracking.resetBuiltIn(original) },
+                        onToggle: { tracking.setBuiltIn(original.name, enabled: $0) },
+                        onRemove: {
+                            let name = tracking.config.effective(original).name
+                            confirmRemoval("Remove \(name) from the built-in list?",
+                                           "\(name) will be left in links. \"Restore the original built-in list\" brings it back.") {
+                                if editingBuiltIn == original.name { editingBuiltIn = nil }
+                                tracking.removeBuiltIn(original)
+                            }
+                        })
+                }
+                if tracking.builtInsChanged {
+                    BBDivider().padding(.leading, 12)
+                    Button("Restore the original built-in list") {
+                        confirmRemoval("Restore the original built-in list?",
+                                       "Your edits to built-in parameters are undone, removed ones come back and all are switched on. Your own parameters aren't affected.",
+                                       confirm: "Restore") {
+                            editingBuiltIn = nil
+                            tracking.restoreBuiltIns()
+                        }
+                    }
+                    .buttonStyle(BBButtonStyle(variant: .ghost, size: .sm))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 6)
+                }
+            }
+        }
+        .opacity(cleanLinks ? 1 : 0.6)
+        .animation(BBMotion.easeOut(BBMotion.panel), value: tracking.custom.count)
+        .animation(BBMotion.easeOut(BBMotion.panel), value: tracking.removedBuiltIns.count)
+    }
+
+    private var builtInTrackingSummary: String {
+        let shown = tracking.config.builtIns
+        let on = shown.filter(\.enabled).count
+        return on == shown.count ? "\(shown.count) parameters" : "\(on) of \(shown.count) on"
     }
 
     // MARK: Rewrites
@@ -465,7 +628,15 @@ struct SettingsView: View {
                             onFrom: { value in rewrites.update(rule.id) { $0.fromHost = value } },
                             onTo: { value in rewrites.update(rule.id) { $0.toHost = value } },
                             onToggle: { value in rewrites.update(rule.id) { $0.enabled = value } },
-                            onDelete: { rewrites.remove(id: rule.id) })
+                            onDelete: {
+                                let from = rule.fromHost.trimmingCharacters(in: .whitespaces)
+                                let to = rule.toHost.trimmingCharacters(in: .whitespaces)
+                                confirmRemoval("Remove the rewrite \(from) → \(to)?",
+                                               "Links to \(from) will open as they are.",
+                                               skipIf: from.isEmpty && to.isEmpty) {
+                                    rewrites.remove(id: rule.id)
+                                }
+                            })
                     }
                 }
             }
@@ -572,6 +743,22 @@ struct SettingsView: View {
     }
 
     // MARK: Behavior
+
+    /// The copied-link shortcut and the Services menu item.
+    private var openLinkGroup: some View {
+        SettingsGroup(title: "Open a link yourself") {
+            SettingsRow(
+                label: "Open copied link",
+                description: OpenLinkHotKey.shared.registrationFailed
+                    ? "macOS refused this shortcut; another app may already use it. Try a different one."
+                    : "Press the shortcut anywhere to open the link on the clipboard. The picker always shows.",
+                trailing: { ShortcutRecorder() })
+            BBDivider().padding(.leading, 12)
+            SettingsRow(
+                label: "Services menu",
+                description: "Select a link, or text containing one, in any app, then right-click → Services → Open Link in BrowBro. If it's missing, turn it on in System Settings → Keyboard → Keyboard Shortcuts → Services.")
+        }
+    }
 
     private var behaviorGroup: some View {
         SettingsGroup(title: "Behavior") {
@@ -1041,6 +1228,58 @@ private struct SupportLinkRow: View {
 
 // MARK: - Group + row building blocks (Settings.jsx Group/Row)
 
+/// Records the copied-link shortcut: click, then press a key with ⌘, ⌥ or ⌃.
+/// Esc cancels; the × button clears it.
+private struct ShortcutRecorder: View {
+    @State private var recording = false
+    @State private var monitor: Any?
+    private var hotKey: OpenLinkHotKey { OpenLinkHotKey.shared }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button(recording ? "Type a shortcut…" : (hotKey.shortcut?.display ?? "Record Shortcut")) {
+                recording ? stop() : start()
+            }
+            .buttonStyle(BBButtonStyle(variant: recording ? .primary : .secondary, size: .sm))
+            .help("Click, then press a key with ⌘, ⌥ or ⌃. Esc cancels.")
+            if hotKey.shortcut != nil && !recording {
+                Button { hotKey.set(nil) } label: { Image(systemName: "xmark.circle.fill") }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(BB.textTertiary)
+                    .help("Remove the shortcut")
+                    .accessibilityLabel("Remove the shortcut")
+            }
+        }
+        .onDisappear { stop() }
+    }
+
+    private func start() {
+        recording = true
+        hotKey.suspend()
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if event.keyCode == 53 { stop(); return nil }                  // esc: cancel
+            let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            guard !mods.intersection([.command, .option, .control]).isEmpty else {
+                NSSound.beep()                                             // needs ⌘, ⌥ or ⌃
+                return nil
+            }
+            let display = OpenLinkHotKey.display(keyCode: event.keyCode,
+                                                 characters: event.charactersIgnoringModifiers,
+                                                 modifiers: mods)
+            hotKey.set(.init(keyCode: UInt32(event.keyCode), modifiers: mods.rawValue, display: display))
+            stop(resume: false)
+            return nil
+        }
+    }
+
+    private func stop(resume: Bool = true) {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        if recording && resume { hotKey.resume() }
+        recording = false
+    }
+}
+
 /// A clickable thumbnail of one picker style, for Settings → Picker.
 private struct PickerStyleCard: View {
     let style: PickerStyle
@@ -1172,6 +1411,146 @@ private struct SettingsRow<Leading: View, Trailing: View>: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
+    }
+}
+
+// MARK: - Tracking parameter row (name + sites + enable + delete)
+
+private struct TrackingRow: View {
+    let entry: TrackingParameter
+    let onName: (String) -> Void
+    let onSites: (String) -> Void
+    let onToggle: (Bool) -> Void
+    let onDelete: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            field("trk or hs_*", text: entry.name, set: onName,
+                  help: "Parameter to remove. End with * to remove every parameter starting with it.")
+                .frame(width: 150)
+            field("every site", text: entry.sites, set: onSites,
+                  help: "Only on these sites, separated by commas. Subdomains count. Empty: every site.")
+            BBSwitch(isOn: Binding(get: { entry.enabled }, set: onToggle),
+                     label: entry.name.isEmpty ? "Parameter enabled" : "Remove \(entry.name)", size: .sm)
+            Button(action: onDelete) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(BB.iconSecondary)
+                    .frame(width: 18, height: 18)
+            }
+            .buttonStyle(.plain)
+            .cursor(.pointingHand)
+            .help("Remove this parameter from the list")
+            .accessibilityLabel("Remove this parameter from the list")
+        }
+        .padding(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 10))
+        .opacity(entry.enabled ? 1 : 0.55)
+    }
+
+    private func field(_ placeholder: String, text: String, set: @escaping (String) -> Void,
+                       help: String) -> some View {
+        TextField(placeholder, text: Binding(get: { text }, set: set))
+            .font(BBFont.url)
+            .textFieldStyle(.plain)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(BB.fillQuiet, in: RoundedRectangle(cornerRadius: BB.radiusSM, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: BB.radiusSM, style: .continuous)
+                    .strokeBorder(BB.borderHairline, lineWidth: BB.hairline))
+            .help(help)
+            .frame(maxWidth: .infinity)
+    }
+}
+
+/// A removal waiting for confirmation in Settings.
+private struct PendingRemoval: Identifiable {
+    let id = UUID()
+    let title: String
+    let message: String
+    let confirm: String
+    let action: () -> Void
+}
+
+/// A built-in tracking parameter: name and sites, ✎ to edit them in place,
+/// on/off, and × to remove it from the list.
+private struct BuiltInTrackingRow: View {
+    let original: TrackingParameter
+    let entry: TrackingParameter
+    let edited: Bool
+    let editing: Bool
+    let onEdit: () -> Void
+    let onName: (String) -> Void
+    let onSites: (String) -> Void
+    let onReset: () -> Void
+    let onToggle: (Bool) -> Void
+    let onRemove: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if editing {
+                field("name or prefix*", text: entry.name, set: onName)
+                    .frame(width: 150)
+                field("every site", text: entry.sites, set: onSites)
+                if edited {
+                    Button("Reset", action: onReset)
+                        .buttonStyle(BBButtonStyle(variant: .ghost, size: .sm))
+                        .help("Back to the original: \(original.name), \(original.sites.isEmpty ? "every site" : original.sites)")
+                }
+                Button("Done", action: onEdit)
+                    .buttonStyle(BBButtonStyle(variant: .secondary, size: .sm))
+            } else {
+                Text(entry.name)
+                    .font(BBFont.url)
+                    .foregroundStyle(BB.textPrimary)
+                Text(entry.sites.isEmpty ? "every site" : entry.sites)
+                    .font(BBFont.rowSub)
+                    .foregroundStyle(BB.textSecondary)
+                    .lineLimit(1)
+                if edited {
+                    Text("edited")
+                        .font(BBFont.caption)
+                        .foregroundStyle(BB.textTertiary)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(BB.fillQuiet, in: Capsule())
+                        .help("Originally \(original.name), \(original.sites.isEmpty ? "every site" : original.sites)")
+                }
+                Spacer()
+                iconButton("pencil", help: "Edit \(entry.name)", action: onEdit)
+            }
+            BBSwitch(isOn: Binding(get: { entry.enabled }, set: onToggle),
+                     label: "Remove \(entry.name)", size: .sm)
+            iconButton("xmark", help: "Remove \(entry.name) from the list", action: onRemove)
+        }
+        .padding(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 10))
+        .opacity(entry.enabled || editing ? 1 : 0.55)
+    }
+
+    private func iconButton(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(BB.iconSecondary)
+                .frame(width: 18, height: 18)
+        }
+        .buttonStyle(.plain)
+        .cursor(.pointingHand)
+        .help(help)
+        .accessibilityLabel(help)
+    }
+
+    private func field(_ placeholder: String, text: String, set: @escaping (String) -> Void) -> some View {
+        TextField(placeholder, text: Binding(get: { text }, set: set))
+            .font(BBFont.url)
+            .textFieldStyle(.plain)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(BB.fillQuiet, in: RoundedRectangle(cornerRadius: BB.radiusSM, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: BB.radiusSM, style: .continuous)
+                    .strokeBorder(BB.borderHairline, lineWidth: BB.hairline))
+            .frame(maxWidth: .infinity)
     }
 }
 

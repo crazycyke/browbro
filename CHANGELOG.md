@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-07
+
+### Changed
+
+- **`si` is only removed on YouTube and Spotify**, where it's a share tag. On other sites
+  it can be a real setting, so it's now kept there.
+
+### Added
+
+- **Settings asks before removing** a rule, a rewrite or a tracking parameter, and before
+  restoring the built-in tracking list. Blank entries you've just added go without asking.
+- **Right-click a browser in the picker** for more ways to open the link there: in the
+  background, in a private or Incognito window (where the browser has one), "Always Open
+  <site> Here", "Always Open Links from <app> Here", or Copy Link.
+- **Open a copied link** (Settings → General → Open a link yourself): set a shortcut, press
+  it in any app, and the link on the clipboard (or the first link in copied text) opens
+  through BrowBro. The link is cleaned as usual and the picker always shows. Uses macOS's
+  hot-key API, so no Accessibility permission is needed.
+- **Edit the tracking parameters** (Settings → Link Cleanup → Tracking parameters): add your
+  own (an exact name like `trk`, or a prefix like `hs_*`), optionally only on certain sites,
+  and switch any built-in one off. Built-in ones can be edited in place (✎: change the name
+  or the sites, Reset to undo) or removed (×); "Restore the original built-in list" undoes it all. Synced and exported with your other settings. Test a
+  link shows which entry removed each parameter, e.g. "utm_source (utm_*)".
+- **More built-in tracking parameters:** `srsltid` (Google Shopping) and `_gl` (Google
+  Analytics linker).
+- **Open Link in BrowBro** in the Services menu: select a link, or text containing one, in
+  any app and choose it from right-click → Services.
+
 ## [0.3.1] - 2026-12-07
 
 ### Added
@@ -304,7 +332,8 @@ yet notarized, so the first launch needs a manual "Open Anyway" (see the release
 - Marketing website (static, in `site/`) published to GitHub Pages at browbro.tiagomoraes.cloud.
 - Project scaffolding: Gitflow branching model, contribution guidelines, issue/PR templates.
 
-[Unreleased]: https://github.com/crazycyke/browbro/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/crazycyke/browbro/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/crazycyke/browbro/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/crazycyke/browbro/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/crazycyke/browbro/releases/tag/v0.3.0
 [0.1.5]: https://github.com/tiagomoraes/browbro/compare/v0.1.4...v0.1.5

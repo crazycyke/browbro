@@ -14,8 +14,11 @@ private let kGetURLDirectObject = AEKeyword(0x2D2D_2D2D)
 /// and the modern `application(_:open:)` path into the LinkStore.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// The running delegate. `NSApp.delegate` is SwiftUI's adaptor, not this.
+    private(set) static weak var current: AppDelegate?
 
     func applicationWillFinishLaunching(_ notification: Notification) {
+        Self.current = self
         // Re-establish sandbox access to each browser's profile folder from the
         // persisted security-scoped bookmarks (no-op until the user has granted
         // it, and no-op outside the sandbox where TCC + the real-home path work).
@@ -68,6 +71,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // No Sparkle in this build: say when GitHub has a newer release.
         ReleaseCheck.shared.start()
         #endif
+        // "Open Link in BrowBro" in the Services menu, and the shortcut that
+        // opens the copied link.
+        NSApp.servicesProvider = LinkServiceProvider.shared
+        NSUpdateDynamicServices()
+        OpenLinkHotKey.shared.start()
         // Dev affordance: open a surface at launch for quick visual checks,
         // e.g. `BROWBRO_SHOW=settings ./BrowBro`.
         switch ProcessInfo.processInfo.environment["BROWBRO_SHOW"] {
@@ -107,7 +115,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// `application(_:open:)`). Anything that isn't http, https or file is
     /// dropped here, before it can reach history, the picker or a browser's argv
     /// (see `LinkPolicy`).
-    private func handle(_ received: URL, senderPID: pid_t) {
+    /// A link the user handed over directly (the copied-link shortcut, the
+    /// Services menu): cleaned like any link, and always shown in the picker.
+    func openRequested(_ url: URL) {
+        handle(url, senderPID: 0, forcePicker: true)
+    }
+
+    private func handle(_ received: URL, senderPID: pid_t, forcePicker: Bool = false) {
         guard LinkPolicy.isRoutable(received) else {
             linkLog.notice("dropped URL with unsupported scheme \(received.scheme ?? "none", privacy: .public): \(received.absoluteString, privacy: .private(mask: .hash))")
             return
@@ -126,21 +140,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let first = LinkPipeline.transform(received, options: options)
         log(first)
         guard Preferences.expandShortLinks, ShortLinkResolver.isShortLink(first.url) else {
-            route(first.url, source: source, triggerHeld: triggerHeld)
+            route(first.url, source: source, triggerHeld: triggerHeld, forcePicker: forcePicker)
             return
         }
         Task { @MainActor in
             let expanded = await ShortLinkResolver.resolve(first.url)
             if expanded == first.url {
                 linkLog.info("short link not expanded; using it as is")
-                self.route(first.url, source: source, triggerHeld: triggerHeld)
+                self.route(first.url, source: source, triggerHeld: triggerHeld, forcePicker: forcePicker)
                 return
             }
             linkLog.info("expanded short link \(first.url.host ?? "", privacy: .public) → \(expanded.host ?? "", privacy: .public)")
             // The destination may itself be wrapped or carry tracking.
             let second = LinkPipeline.transform(expanded, options: options)
             self.log(second)
-            self.route(second.url, source: source, triggerHeld: triggerHeld)
+            self.route(second.url, source: source, triggerHeld: triggerHeld, forcePicker: forcePicker)
         }
     }
 
@@ -150,10 +164,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func route(_ url: URL, source: SourceApp?, triggerHeld: Bool) {
+    private func route(_ url: URL, source: SourceApp?, triggerHeld: Bool, forcePicker: Bool = false) {
         guard LinkPolicy.isRoutable(url) else { return }
         LinkStore.shared.receive(url)
-        PickerController.shared.present(for: url, source: source, triggerHeld: triggerHeld)
+        PickerController.shared.present(for: url, source: source, forcePicker: forcePicker,
+                                        triggerHeld: triggerHeld)
     }
 
     /// The app the link came from: the event's sender when it is a real app,

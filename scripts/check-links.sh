@@ -3,5 +3,5 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out="$(mktemp -d)/check-links"
-swiftc Sources/URLRule.swift Sources/LinkCleaner.swift Sources/LinkRewriter.swift Sources/ShortLinkResolver.swift scripts/check-links/main.swift -o "$out"
+swiftc Sources/URLRule.swift Sources/LinkCleaner.swift Sources/LinkRewriter.swift Sources/ShortLinkResolver.swift Sources/LinkFinder.swift scripts/check-links/main.swift -o "$out"
 "$out"
