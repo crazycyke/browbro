@@ -50,7 +50,7 @@ struct PickerView: View {
         .clipShape(RoundedRectangle(cornerRadius: BB.radiusLG, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: BB.radiusLG, style: .continuous)
-                .strokeBorder(BB.popoverRing, lineWidth: BB.hairline))
+                .strokeBorder(PickerBackdrop.rim, lineWidth: BB.hairline))
     }
 
     /// One line of up to `RowStrip.maxColumns` tiles; never narrower than the header needs.
@@ -219,7 +219,7 @@ struct RingPicker: View {
                 .background(PickerBackdrop())
                 .clipShape(RoundedRectangle(cornerRadius: BB.radiusLG, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: BB.radiusLG, style: .continuous)
-                    .strokeBorder(BB.popoverRing, lineWidth: BB.hairline))
+                    .strokeBorder(PickerBackdrop.rim, lineWidth: BB.hairline))
         } else {
             ring
         }
@@ -231,7 +231,7 @@ struct RingPicker: View {
                 .fill(.clear)
                 .background(PickerBackdrop())
                 .clipShape(Circle())
-                .overlay(Circle().strokeBorder(BB.popoverRing, lineWidth: BB.hairline))
+                .overlay(Circle().strokeBorder(PickerBackdrop.rim, lineWidth: BB.hairline))
 
             ForEach(Array(model.targets.enumerated()), id: \.element.id) { index, target in
                 tile(target, index: index)
@@ -535,11 +535,22 @@ struct TargetRowView: View {
 struct PickerBackdrop: View {
     private let background = Preferences.pickerBackground
 
+    /// The outline: a brighter edge for Glass, like light catching it.
+    static var rim: Color {
+        Preferences.pickerBackground == .glass ? .white.opacity(0.22) : BB.popoverRing
+    }
+
     var body: some View {
         ZStack {
             VisualEffectView(material: background.material)
             if background == .glass {
-                Color.black.opacity(0.6)
+                // A touch lighter at the top than the bottom, with a faint
+                // white sheen along the top edge, so it reads as glass
+                // rather than flat grey.
+                LinearGradient(colors: [.black.opacity(0.44), .black.opacity(0.54)],
+                               startPoint: .top, endPoint: .bottom)
+                LinearGradient(colors: [.white.opacity(0.10), .white.opacity(0)],
+                               startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.35))
             }
         }
     }
