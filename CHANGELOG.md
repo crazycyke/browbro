@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Settings asks before removing** a rule, a rewrite or a tracking parameter, and before
+  restoring the built-in tracking list. Blank entries you've just added go without asking.
 - **Right-click a browser in the picker** for more ways to open the link there: in the
   background, in a private or Incognito window (where the browser has one), "Always Open
   <site> Here", "Always Open Links from <app> Here", or Copy Link.

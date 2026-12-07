@@ -32,6 +32,8 @@ struct SettingsView: View {
     @State private var showBuiltInTracking = false
     /// The built-in tracking parameter being edited in place, by original name.
     @State private var editingBuiltIn: String?
+    /// A removal waiting for the user to confirm it.
+    @State private var pendingRemoval: PendingRemoval?
     @AppStorage(Preferences.skipSingleKey) private var skipSingle = false
     @AppStorage(Preferences.requireModifierKey) private var requireModifier = false
     @AppStorage(Preferences.triggerModifierKey) private var triggerModifier: TriggerModifier = .option
@@ -92,6 +94,42 @@ struct SettingsView: View {
         // forward, and the user may come back from System Settings having
         // changed the default browser or login items. Re-read on every focus.
         .onWindowBecomesKey(perform: refresh)
+        .alert(pendingRemoval?.title ?? "",
+               isPresented: Binding(get: { pendingRemoval != nil },
+                                    set: { if !$0 { pendingRemoval = nil } }),
+               presenting: pendingRemoval) { removal in
+            Button(removal.confirm, role: .destructive) { removal.action() }
+            Button("Cancel", role: .cancel) {}
+        } message: { removal in
+            Text(removal.message)
+        }
+    }
+
+    /// Ask before removing something. Blank entries (nothing typed yet) go
+    /// straight away: there's nothing to lose.
+    private func confirmRemoval(_ title: String, _ message: String, confirm: String = "Remove",
+                                skipIf blank: Bool = false, action: @escaping () -> Void) {
+        if blank { action(); return }
+        pendingRemoval = PendingRemoval(title: title, message: message, confirm: confirm, action: action)
+    }
+
+    /// "Chrome Work", "Ask every time" or "Zoom" for a rule's target id.
+    private func targetName(_ id: String) -> String {
+        if id == URLRule.askTargetID { return "the picker (Ask every time)" }
+        return catalog.all.first { $0.id == id }?.name
+            ?? LaunchTarget.installedApp(forTargetID: id)?.name
+            ?? "its browser"
+    }
+
+    private func ruleSummary(_ rule: URLRule) -> String {
+        let site = rule.pattern.trimmingCharacters(in: .whitespaces)
+        let what = switch (site.isEmpty, rule.sourceName) {
+        case (false, let app?): "Links to \(site) from \(app)"
+        case (false, nil): "Links to \(site)"
+        case (true, let app?): "Links from \(app)"
+        case (true, nil): "Matching links"
+        }
+        return "\(what) will no longer open in \(targetName(rule.targetID)) automatically."
     }
 
     @ViewBuilder
@@ -391,7 +429,13 @@ struct SettingsView: View {
                             onTarget: { rules.setTarget(rule.id, $0) },
                             onSource: { rules.setSource(rule.id, bundleID: $0, name: $1) },
                             onToggle: { rules.setEnabled(rule.id, $0) },
-                            onDelete: { rules.remove(id: rule.id) },
+                            onDelete: {
+                                confirmRemoval("Remove this rule?", ruleSummary(rule),
+                                               skipIf: rule.pattern.trimmingCharacters(in: .whitespaces).isEmpty
+                                                   && rule.sourceBundleID == nil) {
+                                    rules.remove(id: rule.id)
+                                }
+                            },
                             onDragStart: {
                                 draggingRuleID = rule.id
                                 DragEndWatcher.watch { draggingRuleID = nil }
@@ -472,7 +516,13 @@ struct SettingsView: View {
                         onName: { value in tracking.update(entry.id) { $0.name = value } },
                         onSites: { value in tracking.update(entry.id) { $0.sites = value } },
                         onToggle: { value in tracking.update(entry.id) { $0.enabled = value } },
-                        onDelete: { tracking.remove(id: entry.id) })
+                        onDelete: {
+                            let name = entry.name.trimmingCharacters(in: .whitespaces)
+                            confirmRemoval("Remove \(name)?", "\(name) will be left in links again.",
+                                           skipIf: name.isEmpty) {
+                                tracking.remove(id: entry.id)
+                            }
+                        })
                 }
             }
             BBDivider().padding(.leading, 12)
@@ -525,15 +575,23 @@ struct SettingsView: View {
                         onReset: { tracking.resetBuiltIn(original) },
                         onToggle: { tracking.setBuiltIn(original.name, enabled: $0) },
                         onRemove: {
-                            if editingBuiltIn == original.name { editingBuiltIn = nil }
-                            tracking.removeBuiltIn(original)
+                            let name = tracking.config.effective(original).name
+                            confirmRemoval("Remove \(name) from the built-in list?",
+                                           "\(name) will be left in links. \"Restore the original built-in list\" brings it back.") {
+                                if editingBuiltIn == original.name { editingBuiltIn = nil }
+                                tracking.removeBuiltIn(original)
+                            }
                         })
                 }
                 if tracking.builtInsChanged {
                     BBDivider().padding(.leading, 12)
                     Button("Restore the original built-in list") {
-                        editingBuiltIn = nil
-                        tracking.restoreBuiltIns()
+                        confirmRemoval("Restore the original built-in list?",
+                                       "Your edits to built-in parameters are undone, removed ones come back and all are switched on. Your own parameters aren't affected.",
+                                       confirm: "Restore") {
+                            editingBuiltIn = nil
+                            tracking.restoreBuiltIns()
+                        }
                     }
                     .buttonStyle(BBButtonStyle(variant: .ghost, size: .sm))
                     .padding(.horizontal, 8)
@@ -570,7 +628,15 @@ struct SettingsView: View {
                             onFrom: { value in rewrites.update(rule.id) { $0.fromHost = value } },
                             onTo: { value in rewrites.update(rule.id) { $0.toHost = value } },
                             onToggle: { value in rewrites.update(rule.id) { $0.enabled = value } },
-                            onDelete: { rewrites.remove(id: rule.id) })
+                            onDelete: {
+                                let from = rule.fromHost.trimmingCharacters(in: .whitespaces)
+                                let to = rule.toHost.trimmingCharacters(in: .whitespaces)
+                                confirmRemoval("Remove the rewrite \(from) → \(to)?",
+                                               "Links to \(from) will open as they are.",
+                                               skipIf: from.isEmpty && to.isEmpty) {
+                                    rewrites.remove(id: rule.id)
+                                }
+                            })
                     }
                 }
             }
@@ -1395,6 +1461,15 @@ private struct TrackingRow: View {
             .help(help)
             .frame(maxWidth: .infinity)
     }
+}
+
+/// A removal waiting for confirmation in Settings.
+private struct PendingRemoval: Identifiable {
+    let id = UUID()
+    let title: String
+    let message: String
+    let confirm: String
+    let action: () -> Void
 }
 
 /// A built-in tracking parameter: name and sites, ✎ to edit them in place,
