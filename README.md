@@ -5,6 +5,8 @@ BrowBro is a macOS menu-bar app that sits in front of your browsers. Click a lin
 opens in the browser or Chrome profile you choose. Rules can skip the picker entirely for
 sites you always open in the same place.
 
+<p align="center"><img src="docs/images/picker.png" width="360" alt="The BrowBro picker: Google Chrome, Safari and Chrome Incognito, each with a number key, under the link being opened"></p>
+
 > **This is a downstream fork** of [Tiago Moraes's BrowBro](https://github.com/tiagomoraes/browbro),
 > maintained at [crazycyke/browbro](https://github.com/crazycyke/browbro). It adds rules,
 > link cleanup, settings sync and more (see below). Report problems with this version here,
@@ -43,6 +45,15 @@ sites you always open in the same place.
 - Or sync through a folder in iCloud Drive, OneDrive, Google Drive or Dropbox; the most
   recent change wins.
 
+<p align="center">
+  <img src="docs/images/settings-rules.png" width="49%" alt="Settings → Rules: site rules and a rule for every link from Slack, plus Test a link">
+  <img src="docs/images/settings-links.png" width="49%" alt="Settings → Link Cleanup: unwrap redirects, expand short links, HTTPS, tracking removal, and rewrites">
+</p>
+<p align="center">
+  <img src="docs/images/settings-general.png" width="49%" alt="Settings → General: default browser, behavior and update checks">
+  <img src="docs/images/settings-sync.png" width="49%" alt="Settings → Sync &amp; Backup: export, import and folder sync">
+</p>
+
 Everything happens on your Mac. The only network request BrowBro makes for a link is short-link
 expansion, which is off by default.
 
@@ -60,8 +71,10 @@ Requires an Apple silicon Mac and macOS 14 (Sonoma) or later.
    open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
    (Or, in Terminal: `xattr -dr com.apple.quarantine /Applications/BrowBro.app`.)
 
-Release builds don't update themselves. To update, download the new release and replace the app;
-your settings are kept.
+Release builds don't install updates themselves, but BrowBro checks GitHub when it starts and once a
+day, and tells you when a new version is out (menu bar and Settings → General). To update, download
+the new release and replace the app; your settings are kept. Settings → About → **Version history**
+lists what changed in each release.
 
 ### Build from source
 

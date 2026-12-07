@@ -853,6 +853,13 @@ struct SettingsView: View {
                 url: BBLinks.forkRepo)
             BBDivider().padding(.leading, 12)
             SupportLinkRow(
+                symbol: "clock.arrow.circlepath",
+                tile: Color(red: 0x14 / 255, green: 0xB8 / 255, blue: 0xA6 / 255),
+                label: "Version history",
+                description: "What changed in each release, on GitHub",
+                url: BBLinks.forkReleases)
+            BBDivider().padding(.leading, 12)
+            SupportLinkRow(
                 symbol: "house.fill",
                 tile: Color(red: 0x6B / 255, green: 0x72 / 255, blue: 0x80 / 255),
                 label: "Original project on GitHub",
