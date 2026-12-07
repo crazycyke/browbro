@@ -35,7 +35,7 @@ struct PickerView: View {
             ForEach(Array(model.targets.enumerated()), id: \.element.id) { index, target in
                 TargetRowView(
                     target: target,
-                    quickKey: Preferences.quickKey(for: target.id, at: index),
+                    quickKey: Preferences.quickKey(for: target.id, at: index, among: model.targets.map(\.id)),
                     selected: index == model.selectedIndex,
                     onHoverSelect: { model.select(index) },
                     onTap: {

@@ -102,7 +102,8 @@ enum BrowserLauncher {
                 let opened = allowed && now != .asIs
                     && BrowserScript.open(url, in: target.bundleID, match: now.match, display: display)
                 launchLog.log("\(target.id, privacy: .public): Automation \(allowed ? "allowed" : "not allowed", privacy: .public), plan now \(String(describing: now), privacy: .public), script \(opened ? "opened the link" : "not used or failed", privacy: .public)")
-                if !opened { fallback(now) }
+                // NSWorkspace and window planning belong on the main thread.
+                if !opened { DispatchQueue.main.async { fallback(now) } }
             }
             return
         }
