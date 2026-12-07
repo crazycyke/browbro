@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one Chrome profile per client, are easy to tell apart. In the ring the icons sit near the
   rim so their names stay clear of the link in the middle. Settings shows a small preview
   of each style to choose from.
+- **Profile pictures.** Chrome, Brave, Edge and Vivaldi profiles show the account's picture
+  (when the browser has saved one) instead of a coloured initial, in the picker and Settings.
+  In Row and Ring a profile shows as its browser's icon with the picture as a badge, so you
+  can see both the browser and the account.
 - **Picker background** (Settings → Picker → Background): **Standard** follows light or
   dark mode; **Glass** is a dark, see-through blur that lets the wallpaper show through.
 - **Settings and shortcuts from the picker.** The picker header has ⚙ (also ⌘,) to open

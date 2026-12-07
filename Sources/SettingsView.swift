@@ -1432,7 +1432,7 @@ private struct CatalogRow: View {
     @ViewBuilder private var leading: some View {
         Group {
             if case .chromeProfile = target.kind {
-                ProfileSwatch(name: target.name, colorARGB: target.colorARGB, size: 22)
+                ProfileSwatch(name: target.name, colorARGB: target.colorARGB, size: 22, pictureURL: target.pictureURL)
             } else {
                 AppIconChip(appURL: target.appURL, size: 22)
             }
@@ -1492,7 +1492,7 @@ private struct PrivateOptInRow: View {
 
     @ViewBuilder private var leading: some View {
         if case .chromeProfile = base.kind {
-            ProfileSwatch(name: base.name, colorARGB: base.colorARGB, size: 22)
+            ProfileSwatch(name: base.name, colorARGB: base.colorARGB, size: 22, pictureURL: base.pictureURL)
         } else {
             AppIconChip(appURL: base.appURL, size: 22)
         }
