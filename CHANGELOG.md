@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   link like a click, `&in=Work` opens it straight in that browser or profile (with
   `&background=1` or `&private=1` if wanted), and `browbro://pick?url=…` always shows the
   picker. Only http and https links are accepted, and link cleanup applies. See the README.
+- **Open in BrowBro browser extension** for Chrome, Edge, Brave, Vivaldi and Arc
+  (`extensions/chromium`): a toolbar button and right-click items that send the page or a
+  link to BrowBro's picker. For Safari and Firefox, the README has a bookmarklet.
 
 ## [0.3.2] - 2026-12-07
 

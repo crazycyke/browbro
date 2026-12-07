@@ -110,6 +110,22 @@ installed it uses `xcodebuild` instead, which also needs [XcodeGen](https://gith
 Setting up a second Mac? Use Settings → Sync & Backup. The default browser and folder access
 are set up separately on each Mac.
 
+## Send a page from your browser
+
+**Chrome, Edge, Brave, Vivaldi and Arc:** the [Open in BrowBro](extensions/chromium) extension
+adds a toolbar button (with an optional keyboard shortcut) and **Open Link in BrowBro** /
+**Open Page in BrowBro** to the right-click menu. Load it with **Developer mode → Load
+unpacked** from `extensions/chromium`; see its [README](extensions/chromium/README.md).
+
+**Safari, Firefox or any browser:** add a bookmark with this as its address, and click it to
+send the page you're on to BrowBro's picker:
+
+```text
+javascript:location.href='browbro://pick?url='+encodeURIComponent(location.href)
+```
+
+In Safari you can also use the Share menu with a shortcut (see below).
+
 ## Shortcuts, scripts and other apps
 
 Any app that can open a link can drive BrowBro with a `browbro://` link:
