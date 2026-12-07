@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-07
+
 ### Added
 
 - **Picker styles** (Settings → Picker → Style): **List** (as before), **Row** (named icons
@@ -302,7 +304,8 @@ yet notarized, so the first launch needs a manual "Open Anyway" (see the release
 - Marketing website (static, in `site/`) published to GitHub Pages at browbro.tiagomoraes.cloud.
 - Project scaffolding: Gitflow branching model, contribution guidelines, issue/PR templates.
 
-[Unreleased]: https://github.com/crazycyke/browbro/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/crazycyke/browbro/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/crazycyke/browbro/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/crazycyke/browbro/releases/tag/v0.3.0
 [0.1.5]: https://github.com/tiagomoraes/browbro/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/tiagomoraes/browbro/compare/v0.1.3...v0.1.4
